@@ -66,7 +66,7 @@ export type RemoveOutcome =
 // summarizeRemoval turns the per-hash server outcomes into one success toast,
 // counting only what the SERVER reported — it never claims a deletion that did
 // not happen, never over/under-counts. Returns null when nothing was erased but
-// something failed (those calls already raised their own error toasts), and a
+// something failed (bulkRemove sums those up in one error toast), and a
 // neutral line when nothing happened at all.
 export function summarizeRemoval(outcomes: RemoveOutcome[]): string | null {
   const fulfilled = outcomes.filter(

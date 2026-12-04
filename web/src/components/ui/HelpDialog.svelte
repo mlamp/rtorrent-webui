@@ -9,13 +9,14 @@
         { keys: ['j', '↓'], label: 'move cursor down' },
         { keys: ['k', '↑'], label: 'move cursor up' },
         { keys: ['/'], label: 'focus search' },
-        { keys: ['o', '↵'], label: 'open / close detail' },
+        { keys: ['o', '↵'], label: 'open detail' },
       ],
     },
     {
       title: 'select',
       rows: [
         { keys: ['x', '␣'], label: 'toggle row select' },
+        { keys: ['⇧ click'], label: 'select a range' },
         { keys: ['*'], label: 'select all visible' },
         { keys: ['esc'], label: 'clear / close' },
       ],
@@ -23,9 +24,9 @@
     {
       title: 'act',
       rows: [
-        { keys: ['p'], label: 'pause selection' },
-        { keys: ['r'], label: 'resume selection' },
-        { keys: ['del'], label: 'remove selection' },
+        { keys: ['p'], label: 'stop selection' },
+        { keys: ['r'], label: 'start selection' },
+        { keys: ['del', '⌫'], label: 'remove selection' },
       ],
     },
     {

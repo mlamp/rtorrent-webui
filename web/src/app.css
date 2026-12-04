@@ -552,6 +552,55 @@ body {
   color: var(--foreground);
   border-color: color-mix(in srgb, var(--primary) 40%, transparent);
 }
+/* the reason a torrent is broken, above the stats: red for an error state,
+   amber when every tracker fails but the torrent is fine (usually an outage) */
+.rd-alert {
+  --al: var(--status-error);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin-bottom: 14px;
+  padding: 8px 11px;
+  border: 1px solid color-mix(in srgb, var(--al) 45%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--al) 8%, transparent);
+  font-size: 12px;
+}
+.rd-alert.warning {
+  --al: var(--status-check);
+}
+.rd-alert-mk {
+  color: var(--al);
+  font-weight: 600;
+}
+.rd-alert-l {
+  color: var(--al);
+  text-transform: uppercase;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.rd-alert-r {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+.rd-alert-go {
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--al) 45%, transparent);
+  background: transparent;
+  color: var(--al);
+  font: inherit;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  padding: 3px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.rd-alert-go:hover {
+  background: color-mix(in srgb, var(--al) 12%, transparent);
+}
 .rd-strip {
   display: flex;
   flex-wrap: wrap;
@@ -1711,6 +1760,14 @@ body {
 .kbd-hint:hover .kbd {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
   color: var(--foreground);
+}
+.conn-banner {
+  flex-shrink: 0;
+  padding: 7px 18px;
+  border-bottom: 1px solid color-mix(in srgb, var(--status-check) 45%, transparent);
+  background: color-mix(in srgb, var(--status-check) 10%, transparent);
+  color: var(--status-check);
+  font-size: 12px;
 }
 .bulk-hidden {
   color: var(--status-check);

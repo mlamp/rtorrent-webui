@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { detail, type DetailTab } from '$lib/stores/detail.svelte'
   import { removeDialog } from '$lib/stores/removeDialog.svelte'
   import type { TorrentRow } from '$lib/stores/torrents.svelte'
@@ -11,12 +12,24 @@
   import TrafficChart from '../charts/TrafficChart.svelte'
   import { decodePieces } from '$lib/pieces'
   import { peerFlags } from '$lib/peers'
-  import { trackerFailing, isTrackerMessage } from '$lib/trackers'
+  import { trackerFailing, isTrackerMessage, detailAlert } from '$lib/trackers'
   import { globals } from '$lib/stores/globals.svelte'
 
   let { t }: { t: TorrentRow } = $props()
 
   const paused = $derived(t.status === 'stopped' || t.status === 'paused')
+  // why the torrent is broken, up front (the detail otherwise keeps it in TRACKERS)
+  const alert = $derived(detailAlert(t))
+  let tabsEl = $state<HTMLElement>()
+  async function showTrackers() {
+    detail.setTab('trackers')
+    await tick()
+    // the jump button goes away with the switch: hand focus to the selected tab
+    // (inside the dialog's focus trap), and on a phone bring the tabs into view
+    const on = tabsEl?.querySelector<HTMLElement>('.rd-tab.on')
+    on?.focus({ preventScroll: true })
+    tabsEl?.scrollIntoView({ block: 'nearest' })
+  }
 
   // peers tab: sortable by speed (down/up), default down-desc. detail.peers is
   // replaced wholesale every 3s by refreshActive(), so a $derived sorted view
@@ -171,10 +184,10 @@
     }
   }
 
-  async function act(a: 'pause' | 'resume' | 'recheck') {
+  async function act(a: 'stop' | 'start' | 'recheck') {
     try {
-      if (a === 'pause') await api.stop(t.hash)
-      else if (a === 'resume') await api.start(t.hash)
+      if (a === 'stop') await api.stop(t.hash)
+      else if (a === 'start') await api.start(t.hash)
       else if (a === 'recheck') await api.recheck(t.hash)
     } catch {
       /* toast shown */
@@ -202,11 +215,20 @@
         {/if}
       </div>
       <div class="flex items-center gap-2">
-        <button class="rd-btn" onclick={() => act(paused ? 'resume' : 'pause')}>{paused ? '▶ RESUME' : '⏸ PAUSE'}</button>
+        <button class="rd-btn" onclick={() => act(paused ? 'start' : 'stop')}>{paused ? '▶ START' : '■ STOP'}</button>
         <button class="rd-btn" onclick={() => act('recheck')}>⟳ RECHECK</button>
         <button class="rd-btn danger" onclick={remove}>✕ REMOVE</button>
       </div>
     </div>
+
+    {#if alert}
+      <div class="rd-alert {alert.kind}" role="status">
+        <span class="rd-alert-mk" aria-hidden="true">{alert.kind === 'error' ? '!' : '⚠'}</span>
+        <span class="rd-alert-l">{alert.label}</span>
+        <span class="rd-alert-r" title={alert.reason}>{alert.reason}</span>
+        {#if detail.tab !== 'trackers'}<button type="button" class="rd-alert-go" onclick={showTrackers}>TRACKERS →</button>{/if}
+      </div>
+    {/if}
 
     <div class="rd-strip">
       <div class="rd-stat"><div class="rd-stat-l">size</div><div class="rd-stat-v">{short(t.size)}B</div></div>
@@ -216,10 +238,9 @@
       <div class="rd-stat"><div class="rd-stat-l">ratio</div><div class="rd-stat-v text-acc2">{ratio(t.ratio)}</div></div>
       <div class="rd-stat"><div class="rd-stat-l">peers · seeds</div><div class="rd-stat-v">{t.peersConnected} · {t.seedsConnected}</div></div>
       <div class="rd-stat"><div class="rd-stat-l">status</div><div class="rd-stat-v">{t.status === 'hashing' ? 'checking' : t.status}</div></div>
-      <!-- "added" = the first time TorUI observed this torrent (stable across
-           restarts; persisted in the history DB). rtorrent has no reliable added-at
-           of its own — d.load_date re-stamps on restart, d.creation_date is the
-           metainfo date. relativeTime() shows "—" until a first-seen sample lands. -->
+      <!-- "added" = the earlier of rtorrent's first start (d.timestamp.started) and
+           the first time TorUI's history saw the torrent. relativeTime() shows "—"
+           while neither is known. -->
       <div class="rd-stat"><div class="rd-stat-l">added</div><div class="rd-stat-v">{relativeTime(t.added)}</div></div>
     </div>
 
@@ -244,7 +265,7 @@
       <TrafficChart {points} start={winStart} end={winEnd} height={150} dlColor="var(--status-download)" ulColor="var(--status-seed)" />
     </div>
 
-    <div class="rd-tabs">
+    <div class="rd-tabs" bind:this={tabsEl}>
       {#each tabs as tab (tab.key)}
         <button class="rd-tab {detail.tab === tab.key ? 'on' : ''}" onclick={() => detail.setTab(tab.key)}>{tab.label}</button>
       {/each}

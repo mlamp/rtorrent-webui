@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import TorrentRow, { type RowLayout } from './TorrentRow.svelte'
+  import { onScreenRange, revealScrollTop, rangeBetween } from '$lib/listNav'
   import { view, type ColumnKey } from '$lib/stores/view.svelte'
   import { selection } from '$lib/stores/selection.svelte'
   import type { TorrentRow as TRow } from '$lib/stores/torrents.svelte'
@@ -41,6 +43,40 @@
   const slice = $derived(rows.slice(start, end))
   const padTop = $derived(start * ROW_H)
   const padBottom = $derived(Math.max(0, totalH - end * ROW_H))
+
+  // which rows are on screen, so row shortcuts never act on a row out of view
+  $effect(() => {
+    view.onScreen = onScreenRange(scrollTop, viewportH, ROW_H)
+  })
+  // scroll the cursor row into view when it moves (or on request), from its
+  // index, so a row outside the rendered slice is reached too. Rows re-sorting
+  // under a parked cursor do not scroll the list.
+  $effect(() => {
+    const h = view.cursor
+    view.revealSeq
+    if (!h || !viewport) return
+    untrack(() => {
+      const idx = rows.findIndex((r) => r.hash === h)
+      if (idx < 0) return
+      const top = revealScrollTop(idx, viewport.scrollTop, viewportH, ROW_H, 10)
+      if (top === null) return
+      viewport.scrollTop = top
+      scrollTop = viewport.scrollTop // now, not at the next scroll event: a key pressed right after sees the row on screen
+    })
+  })
+
+  // checkbox: a click toggles one row; a shift-click sets every row from the
+  // last one toggled to this one, in the order shown, to this row's new state
+  function check(hash: string, shift: boolean) {
+    const anchor = selection.anchor
+    const range = shift && anchor ? rangeBetween(rows.map((r) => r.hash), anchor, hash) : null
+    if (range) {
+      const on = !selection.has(hash)
+      for (const h of range) selection.set(h, on)
+      selection.anchor = hash
+    } else selection.toggle(hash)
+    view.cursor = hash
+  }
 
   const allSelected = $derived(rows.length > 0 && rows.every((t) => selection.has(t.hash)))
   // mixed only when some VISIBLE row is selected (selected rows hidden by the
@@ -119,9 +155,11 @@
     {:else}
       <div style="height:{padTop}px"></div>
       {#each slice as t (t.hash)}
-        <TorrentRow {t} cols={COLS} {layout} height={ROW_H} />
+        <TorrentRow {t} cols={COLS} {layout} height={ROW_H} onCheck={check} />
       {/each}
       <div style="height:{padBottom}px"></div>
+      <!-- room for the last row to scroll clear of the floating ? hint -->
+      <div class="h-10" aria-hidden="true"></div>
     {/if}
   </div>
 </div>

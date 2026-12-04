@@ -56,8 +56,11 @@ func openHistory(path string, mockTorrents int, logger *log.Logger) *history.Sto
 	return h
 }
 
-// overlayFirstSeen wraps base so each torrent's Added is replaced by the history
-// store's stable first_seen record — rtorrent has no reliable added-at of its own.
+// overlayFirstSeen wraps base so each torrent's Added is the earlier of
+// rtorrent's first start (d.timestamp.started, 0 when never started) and the
+// history store's first_seen record. First start is right for torrents that
+// predate the history DB (their first_seen is the day history began); first_seen
+// covers a torrent added stopped, which has no first start yet.
 func overlayFirstSeen(base poll.Source, h *history.Store) poll.Source {
 	if h == nil {
 		return base
@@ -69,11 +72,21 @@ func overlayFirstSeen(base poll.Source, h *history.Store) poll.Source {
 		}
 		fs := h.FirstSeen(ctx)
 		for i := range torrents {
-			if v, ok := fs[torrents[i].Hash]; ok && v > 0 {
-				torrents[i].Added = v // stable first-seen overrides metainfo creation_date
-			}
+			torrents[i].Added = earliestAdded(torrents[i].Added, fs[torrents[i].Hash])
 		}
 		return torrents, g, err
+	}
+}
+
+// earliestAdded returns the earlier of two unix times, where 0 means unknown.
+func earliestAdded(started, firstSeen int64) int64 {
+	switch {
+	case started <= 0:
+		return max(firstSeen, 0)
+	case firstSeen <= 0:
+		return started
+	default:
+		return min(started, firstSeen)
 	}
 }
 

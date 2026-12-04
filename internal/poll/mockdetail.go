@@ -169,6 +169,11 @@ func mockTrackers(i int, now int64) []model.Tracker {
 		primary.Failed, primary.FailedAt = int64(12+i%7), now-90
 		primary.LatestEvent = "started"
 		primary.ErrorMessage = str(`Failure reason "Unregistered torrent"`)
+		if i%2 == 0 {
+			// a dual-stack host: libtorrent reports both address families, and
+			// the rejection comes second
+			primary.ErrorMessage = str(`v6 : Could not connect to server  |  v4 : Failure reason "Unregistered torrent"`)
+		}
 		return []model.Tracker{primary}
 	case mockTrkAllDead:
 		return []model.Tracker{

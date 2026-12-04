@@ -921,8 +921,8 @@ func decimateGauge(pts []GaugePoint, target int) []GaugePoint {
 }
 
 // FirstSeen returns hash -> first_seen epoch for every torrent on record, so the
-// poll source can overlay a STABLE "added" time (rtorrent has none: d.load_date
-// re-stamps on restart, d.creation_date is the metainfo date and often 0). Returns
+// poll source can fill the "added" time (d.load_date re-stamps on restart and
+// d.creation_date is the metainfo date; see overlayFirstSeen). Returns
 // a non-nil (possibly empty) map; any error yields an empty map so the caller's
 // overlay is always safe.
 func (s *Store) FirstSeen(ctx context.Context) map[string]int64 {

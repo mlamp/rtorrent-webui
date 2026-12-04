@@ -1,4 +1,4 @@
-import { trackerFailing, trackerBadge, rowMessage, isTrackerError, isTrackerMessage, shortReason } from '../src/lib/trackers.ts'
+import { trackerFailing, trackerBadge, rowMessage, isTrackerError, isTrackerMessage, shortReason, messageReason, detailAlert } from '../src/lib/trackers.ts'
 
 let pass = 0,
   fail = 0
@@ -88,7 +88,15 @@ ok('failure reason unwrapped', shortReason('Failure reason "Unregistered torrent
 ok('tracker warning prefix dropped', shortReason('Tracker warning: torrent not registered with this tracker') === 'torrent not registered with this tracker')
 ok('tracker message prefix dropped', shortReason('tracker message: banned client') === 'banned client')
 ok('plain text kept', shortReason('Could not connect to server') === 'Could not connect to server')
-ok('two-family form kept', shortReason('v4 : Timeout  |  v6 : Refused') === 'v4 : Timeout  |  v6 : Refused')
+ok('two different failures keep both, without prefixes', shortReason('v4 : Timeout  |  v6 : Refused') === 'Timeout | Refused')
+ok('dual-stack rejection wins over the other family', shortReason('v6 : Could not connect to server  |  v4 : Failure reason "Unregistered torrent"') === 'Unregistered torrent')
+ok('rejection wins whichever family carries it', shortReason('v4 : Failure reason "banned client"  |  v6 : Timeout was reached') === 'banned client')
+ok('a tracker message wins over a transport failure', shortReason('v6 : Could not connect to server  |  v4 : tracker message: banned passkey') === 'banned passkey')
+ok('identical halves collapse', shortReason('v6 : Timeout was reached  |  v4 : Timeout was reached') === 'Timeout was reached')
+ok('single family prefix dropped', shortReason('v4 : Timeout was reached') === 'Timeout was reached')
+ok('a pipe that is not a family join is kept', shortReason('a  |  b') === 'a  |  b')
+ok('message reason unwraps a tracker d.message', messageReason('Tracker: [v6 : Could not connect to server  |  v4 : Failure reason "Unregistered torrent"]') === 'Unregistered torrent')
+ok('message reason keeps other messages', messageReason('Storage error: disk full') === 'Storage error: disk full')
 
 // The raw d.message text is hidden only when a badge already explains the same
 // tracker problem; a non-tracker message, or any message on a daemon without
@@ -114,6 +122,34 @@ ok('storage error is not a tracker message', isTrackerMessage('Storage error: di
 ok('filter matches all-failing', isTrackerError({ trackerHealth: 'error' }) === true)
 ok('filter skips partial', isTrackerError({ trackerHealth: 'partial' }) === false)
 ok('filter skips unknown', isTrackerError({ trackerHealth: '' }) === false)
+
+// ── detail alert line ───────────────────────────────────────────────────────
+const da = (o: Partial<RowLike> & { status?: string }) => detailAlert({ ...row(o), status: o.status ?? 'seeding' })
+{
+  const a = da({ status: 'error', trackerHealth: 'error', trackersTotal: 1, trackersFailing: 1, trackerMessage: 'Failure reason "Unregistered torrent"', message: 'Tracker: [Failure reason "Unregistered torrent"]' })
+  ok('error torrent alerts with the tracker reason', a?.kind === 'error' && a.reason === 'Unregistered torrent', JSON.stringify(a))
+}
+{
+  const a = da({ status: 'error', message: 'Tracker: [v4 : Failure reason "Unregistered torrent"]' })
+  ok('error torrent on a legacy daemon uses d.message', a?.kind === 'error' && a.reason === 'Unregistered torrent', JSON.stringify(a))
+}
+{
+  const a = da({ status: 'error', message: 'Storage error: disk full' })
+  ok('non-tracker error keeps its text', a?.reason === 'Storage error: disk full', JSON.stringify(a))
+}
+{
+  const a = da({ status: 'error', trackerHealth: 'error', trackersTotal: 1, trackersFailing: 1, trackerMessage: 'Timeout was reached', message: 'Storage error: [disk full]' })
+  ok('a storage error wins over failing trackers', a?.reason === 'Storage error: [disk full]', JSON.stringify(a))
+}
+ok('error with no text still alerts', da({ status: 'error' })?.reason === 'unknown error')
+{
+  const a = da({ trackerHealth: 'error', trackersTotal: 2, trackersFailing: 2, trackerMessage: 'v6 : Timeout was reached  |  v4 : Timeout was reached' })
+  ok('seeding torrent with every tracker failing warns', a?.kind === 'warning' && a.label === 'all trackers failing' && a.reason === 'Timeout was reached', JSON.stringify(a))
+}
+ok('single failing tracker is labelled singular', da({ trackerHealth: 'error', trackersTotal: 1, trackersFailing: 1, trackerMessage: 'x' })?.label === 'tracker failing')
+ok('dead backup tracker gets no alert', da({ trackerHealth: 'partial', trackersTotal: 2, trackersFailing: 1, trackerMessage: 'x' }) === null)
+ok('tracker warning gets no alert', da({ trackerHealth: 'warning', trackersTotal: 1, trackerMessage: 'x' }) === null)
+ok('healthy torrent gets no alert', da({ trackerHealth: 'ok', trackersTotal: 1 }) === null)
 
 console.log(`trackers: ${pass} passed, ${fail} failed`)
 if (fail > 0) process.exit(1)

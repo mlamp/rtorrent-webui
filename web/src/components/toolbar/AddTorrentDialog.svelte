@@ -332,7 +332,7 @@
       {count > 0 ? `${count} torrent${count > 1 ? 's' : ''} ready` : 'paste a magnet, drop a file, or enter a url'}
     </span>
     <button class="rd-btn sp" onclick={() => (open = false)}>CANCEL</button>
-    <button class="tbtn acc" style={canSubmit && !busy ? '' : 'opacity:.4;pointer-events:none'} onclick={submit}>
+    <button class="tbtn acc" disabled={!canSubmit || busy} onclick={submit}>
       {busy ? 'ADDING…' : `ADD ${count || ''}`.trim()}
     </button>
   {/snippet}
