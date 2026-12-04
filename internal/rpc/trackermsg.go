@@ -185,18 +185,30 @@ func (c *trackerMsgCap) probeAbort() {
 	c.probing = false
 }
 
-// downgrade marks the fields unavailable after the daemon rejected them.
-func (c *trackerMsgCap) downgrade(now time.Time) capState {
+// downgrade marks the fields unavailable after the daemon rejected a request
+// planned at gen. A rejection from before the state last moved (a slow request
+// that raced a restart and re-probe) is stale and dropped.
+func (c *trackerMsgCap) downgrade(gen uint64, now time.Time) capState {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if gen != c.gen {
+		return capUnknown
+	}
 	return c.setLocked(capNo, now)
+}
+
+// current reports whether the state is still the one planned at gen.
+func (c *trackerMsgCap) current(gen uint64) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return gen == c.gen
 }
 
 // transportFailed forgets the capability when the daemon could not be reached:
 // it is most likely restarting, possibly as a different version. A request the
 // caller cancelled says nothing about the daemon and leaves the state alone.
 func (c *trackerMsgCap) transportFailed(ctx context.Context, err error) {
-	if err == nil || ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if err == nil || callerGone(ctx, err) {
 		return
 	}
 	c.mu.Lock()
@@ -206,6 +218,12 @@ func (c *trackerMsgCap) transportFailed(ctx context.Context, err error) {
 		c.gen++
 	}
 	c.nextProbe = time.Time{}
+}
+
+// callerGone reports a request that failed because its caller cancelled it or
+// ran out of time, which says nothing about the daemon.
+func callerGone(ctx context.Context, err error) bool {
+	return ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (c *trackerMsgCap) setLocked(s capState, now time.Time) capState {
@@ -241,9 +259,15 @@ func (c *trackerMsgCap) report(decoded bool) *bool {
 }
 
 func (c *trackerMsgCap) supported() bool {
+	ok, _ := c.supportedGen()
+	return ok
+}
+
+// supportedGen is supported() plus the generation to hand back to downgrade.
+func (c *trackerMsgCap) supportedGen() (bool, uint64) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.state == capYes
+	return c.state == capYes, c.gen
 }
 
 func (c *Client) announceCap(s capState) {

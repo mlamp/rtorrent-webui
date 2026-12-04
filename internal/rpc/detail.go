@@ -103,14 +103,14 @@ func decodePeers(rows [][]json.RawMessage) []model.Peer {
 var trackerMsgFields = []string{"t.error_message=", "t.warning_message="}
 
 func (c *Client) Trackers(ctx context.Context, hash string) ([]model.Tracker, error) {
-	withMsgs := c.trackerMsgs.supported()
+	withMsgs, gen := c.trackerMsgs.supportedGen()
 	fields := trackerFields
 	if withMsgs {
 		fields = append(append([]string(nil), trackerFields...), trackerMsgFields...)
 	}
 	rows, err := multicallRows(c, ctx, "t.multicall", hash, fields...)
 	if err != nil && withMsgs && isMissingTrackerMsgCmd(err) {
-		c.announceCap(c.trackerMsgs.downgrade(c.clock()))
+		c.announceCap(c.trackerMsgs.downgrade(gen, c.clock()))
 		withMsgs = false
 		rows, err = multicallRows(c, ctx, "t.multicall", hash, trackerFields...)
 	}

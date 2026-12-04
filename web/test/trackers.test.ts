@@ -1,4 +1,4 @@
-import { trackerFailing, trackerBadge, rowMessage, isTrackerError } from '../src/lib/trackers.ts'
+import { trackerFailing, trackerBadge, rowMessage, isTrackerError, isTrackerMessage } from '../src/lib/trackers.ts'
 
 let pass = 0,
   fail = 0
@@ -85,6 +85,18 @@ ok('tracker d.message hidden behind a badge', rowMessage(row({ trackerHealth: 'e
 ok('tracker d.message shown on a legacy daemon', rowMessage(row({ message: 'Tracker: [Could not resolve hostname]' })) === 'Tracker: [Could not resolve hostname]')
 ok('tracker d.message shown when health is ok (stale or disabled tracker)', rowMessage(row({ trackerHealth: 'ok', trackersTotal: 1, message: 'Tracker: [old]' })) === 'Tracker: [old]')
 ok('non-tracker message always shown', rowMessage(row({ trackerHealth: 'error', trackersTotal: 1, trackersFailing: 1, message: 'Storage error: disk full' })) === 'Storage error: disk full')
+ok(
+  'partial badge does not hide a different tracker rejection',
+  rowMessage(
+    row({ trackerHealth: 'partial', trackerMessage: 'Timeout was reached', trackersFailing: 1, trackersTotal: 2, message: 'Tracker: [v4 : Failure reason "Unregistered torrent"]' }),
+  ) === 'Tracker: [v4 : Failure reason "Unregistered torrent"]',
+)
+ok(
+  'partial badge hides the d.message it already shows',
+  rowMessage(row({ trackerHealth: 'partial', trackerMessage: 'Timeout was reached', trackersFailing: 1, trackersTotal: 2, message: 'Tracker: [v4 : Timeout was reached]' })) === '',
+)
+ok('tracker message recognised', isTrackerMessage('Tracker: [v4 : Timeout]') === true)
+ok('storage error is not a tracker message', isTrackerMessage('Storage error: disk full') === false)
 
 // ── TRACKER ERR filter predicate ────────────────────────────────────────────
 ok('filter matches all-failing', isTrackerError({ trackerHealth: 'error' }) === true)

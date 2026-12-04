@@ -61,13 +61,20 @@ func (c *Client) Poll(ctx context.Context, view string) ([]model.Torrent, model.
 	if err != nil && column && isMissingTrackerMsgCmd(err) {
 		// The daemon was swapped for one without the fields while we weren't
 		// looking: note it once and serve the plain list in this same tick.
-		c.announceCap(c.trackerMsgs.downgrade(c.clock()))
+		c.announceCap(c.trackerMsgs.downgrade(gen, c.clock()))
 		withFields, column = false, false
 		torrents, g, err = c.poll(ctx, view, false, false, 0)
 	}
 	if err != nil {
-		c.trackerCol.reset()
+		if !callerGone(ctx, err) {
+			c.trackerCol.reset()
+		}
 		return nil, model.Globals{}, err
+	}
+	if withFields && !column && !c.trackerMsgs.current(gen) {
+		// This very batch saw another daemon version: the carried summaries
+		// describe the previous daemon.
+		withFields = false
 	}
 	switch {
 	case column:

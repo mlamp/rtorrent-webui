@@ -503,3 +503,97 @@ func TestPollTrackerColumnIsThrottledAndCarried(t *testing.T) {
 		t.Fatalf("enriched=%d after %s, want 2", f.enriched, trackerColumnEvery)
 	}
 }
+
+// A plain poll that the caller cancelled (an HTTP client going away) says
+// nothing about the daemon: it must not drop the carried summaries or force the
+// next poll to re-fetch the costly nested column.
+func TestCancelledPollKeepsTrackerColumnCache(t *testing.T) {
+	f := &pollFake{methods: bothMethods, trackerRows: [][]any{trow(1, 1, "v4 : Timeout", "")}}
+	c, _ := newPollFake(t, f)
+	now := time.Unix(1_800_000_000, 0)
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+	_, _, _ = c.Poll(ctx, "") // probe
+	now = now.Add(time.Second)
+	if _, _, err := c.Poll(ctx, ""); err != nil || f.enriched != 1 {
+		t.Fatalf("column tick: err=%v enriched=%d", err, f.enriched)
+	}
+	now = now.Add(time.Second)
+	cctx, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, _, err := c.Poll(cctx, ""); err == nil {
+		t.Fatal("a cancelled poll must fail")
+	}
+	now = now.Add(time.Second)
+	tors, _, err := c.Poll(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.enriched != 1 {
+		t.Fatalf("enriched=%d: a cancelled poll reset the column throttle", f.enriched)
+	}
+	if tors[0].TrackerHealth != model.TrackerHealthError {
+		t.Fatalf("health=%q: a cancelled poll dropped the carried summaries", tors[0].TrackerHealth)
+	}
+}
+
+// A missing-command error from a request planned against an older daemon must
+// not downgrade a newer one confirmed since (a slow detail request racing an
+// in-place upgrade).
+func TestStaleDowngradeIsDropped(t *testing.T) {
+	cp := &trackerMsgCap{state: capYes}
+	now := time.Unix(1_800_000_000, 0)
+	_, _, gen := cp.plan(now) // a request planned against the old daemon
+	cp.observeVersion(json.RawMessage(`"0.16.18"`), nil)
+	cp.observeVersion(json.RawMessage(`"0.16.29"`), nil)
+	_, probe, pgen := cp.plan(now)
+	if !probe {
+		t.Fatal("want a probe")
+	}
+	raw, _ := json.Marshal(bothMethods)
+	cp.probeDone(pgen, raw, nil, now)
+	if !cp.supported() {
+		t.Fatal("want supported after the probe")
+	}
+	if gen == pgen {
+		t.Fatal("test setup: generations should differ")
+	}
+	cp.downgrade(gen, now) // stale: planned before the probe confirmed support
+	if !cp.supported() {
+		t.Fatal("a stale downgrade disabled a confirmed daemon")
+	}
+	_, _, cur := cp.plan(now)
+	cp.downgrade(cur, now)
+	if cp.supported() {
+		t.Fatal("a current downgrade must apply")
+	}
+}
+
+// A poll that discovers a different daemon version inside the column throttle
+// window must not carry the previous daemon's summaries or report support.
+func TestVersionChangeInsideThrottleDropsCarriedHealth(t *testing.T) {
+	f := &pollFake{methods: bothMethods, version: "0.16.29", trackerRows: [][]any{trow(1, 1, "v4 : Timeout", "")}}
+	c, _ := newPollFake(t, f)
+	now := time.Unix(1_800_000_000, 0)
+	c.now = func() time.Time { return now }
+	ctx := context.Background()
+	_, _, _ = c.Poll(ctx, "") // probe
+	now = now.Add(time.Second)
+	if tors, _, err := c.Poll(ctx, ""); err != nil || tors[0].TrackerHealth != model.TrackerHealthError {
+		t.Fatalf("column tick: err=%v", err)
+	}
+	f.mu.Lock()
+	f.methods, f.version, f.legacy = []string{"d.multicall2"}, "0.16.18", true
+	f.mu.Unlock()
+	now = now.Add(time.Second) // inside the throttle: a plain, carried tick
+	tors, g, err := c.Poll(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tors[0].TrackerHealth != model.TrackerHealthUnknown {
+		t.Fatalf("health=%q carried over from the previous daemon", tors[0].TrackerHealth)
+	}
+	if g.TrackerMessages != nil && *g.TrackerMessages {
+		t.Fatal("reported support for a daemon that was just swapped")
+	}
+}

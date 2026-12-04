@@ -11,7 +11,7 @@
   import TrafficChart from '../charts/TrafficChart.svelte'
   import { decodePieces } from '$lib/pieces'
   import { peerFlags } from '$lib/peers'
-  import { trackerFailing } from '$lib/trackers'
+  import { trackerFailing, isTrackerMessage } from '$lib/trackers'
   import { globals } from '$lib/stores/globals.svelte'
 
   let { t }: { t: TorrentRow } = $props()
@@ -326,8 +326,9 @@
     {:else if detail.tab === 'trackers'}
       <!-- on daemons without per-tracker messages the torrent-wide d.message is the
            only place rtorrent keeps the failure TEXT — surface it next to the
-           per-tracker rows that say which tracker it came from -->
-      {#if t.message && !perTrackerMsgs}
+           per-tracker rows that say which tracker it came from. With them, the
+           rows carry their own text and only a non-tracker message stays. -->
+      {#if t.message && (!perTrackerMsgs || !isTrackerMessage(t.message))}
         <div class="mb-2 truncate font-mono text-[11px]" style="color:{messageActive ? (t.status === 'error' ? 'var(--status-error)' : 'var(--status-check)') : 'var(--dim)'}" title={t.message}>{t.message}</div>
       {/if}
       {#if detail.trackers.length === 0}

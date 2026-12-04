@@ -57,14 +57,20 @@ export function trackerBadge(t: RowTrackerFields): TrackerBadge | null {
   }
 }
 
+/** d.message text that came from a tracker announce (rtorrent's "Tracker: [...]"). */
+export const isTrackerMessage = (msg: string): boolean => msg.startsWith('Tracker: [')
+
 /**
- * The raw d.message text the row still shows. A tracker message ("Tracker: [...]")
- * is hidden only when a badge already explains it; anything else — and every
- * message on a daemon without per-tracker fields — shows as before.
+ * The raw d.message text the row still shows. A tracker message is hidden only
+ * when the badge already explains it: every tracker is failing, or the badge
+ * shows that same text. A different tracker's rejection behind a quieter badge,
+ * anything else, and every message on a daemon without per-tracker fields show
+ * as before.
  */
 export function rowMessage(t: RowTrackerFields): string {
   if (!t.message) return ''
-  if (t.message.startsWith('Tracker: [') && trackerBadge(t)) return ''
+  const badge = trackerBadge(t)
+  if (badge && isTrackerMessage(t.message) && (badge.kind === 'error' || (t.trackerMessage !== '' && t.message.includes(t.trackerMessage)))) return ''
   return t.message
 }
 
