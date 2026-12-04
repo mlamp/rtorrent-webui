@@ -160,7 +160,7 @@ It forwards the request body verbatim (XML-RPC, or JSON-RPC if the client sends
 
 ## Development
 
-Pinned toolchain via `mise` (Go 1.26, Node 24 LTS, pnpm 11, Vite 8, Svelte 5,
+Pinned toolchain via `mise` (Go 1.27, Node 26 LTS, pnpm 11, Vite 8, Svelte 5,
 TypeScript 6, Tailwind v4):
 
 ```bash
