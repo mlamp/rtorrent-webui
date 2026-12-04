@@ -12,6 +12,7 @@
   import { detail } from '$lib/stores/detail.svelte'
   import { removeDialog } from '$lib/stores/removeDialog.svelte'
   import { config } from '$lib/stores/config.svelte'
+  import { narrow } from '$lib/stores/media.svelte'
   import { connectSSE } from '$lib/api/sse'
   import { api, bulk } from '$lib/api/client'
   import { short, trackerHost } from '$lib/format'
@@ -30,9 +31,27 @@
   let helpOpen = $state(false)
   let searchActive = $state(false)
   let searchEl = $state<HTMLInputElement>()
+  // phone: the sidebar's filters open as a drawer
+  let filtersOpen = $state(false)
+  $effect(() => {
+    if (!narrow.current) filtersOpen = false
+  })
+  const activeFilters = $derived((view.status !== 'all' ? 1 : 0) + (view.label !== null ? 1 : 0) + (view.tracker !== null ? 1 : 0))
+  function resetFilters() {
+    view.status = 'all'
+    view.label = null
+    view.tracker = null
+  }
 
-  // act on the current selection, or — when nothing is selected — the cursor row
-  const targets = (): string[] => (selection.size ? selection.list() : view.cursor ? [view.cursor] : [])
+  // act on the current selection, or — when nothing is selected — the cursor row,
+  // but only while that row is on screen (a filter may have hidden it)
+  const cursorRow = (): string | null =>
+    view.mode === 'list' && view.cursor && visible.some((t) => t.hash === view.cursor) ? view.cursor : null
+  const targets = (): string[] => {
+    if (selection.size) return selection.list()
+    const c = cursorRow()
+    return c ? [c] : []
+  }
   const startSel = () => bulk(targets(), api.start, 'Started')
   const stopSel = () => bulk(targets(), api.stop, 'Stopped')
   // Remove routes through the shared confirm dialog (warns + optional on-disk
@@ -105,6 +124,15 @@
     const arr = all.filter((t) => matches(t, view))
     arr.sort((a, b) => compare(a, b, view.sortKey, view.sortDir))
     return arr
+  })
+  // selected torrents the current filters hide: bulk actions still apply to them,
+  // so the bulk bar says how many
+  const hiddenSelected = $derived.by(() => {
+    if (selection.size === 0) return 0
+    const shown = new Set(visible.map((t) => t.hash))
+    let n = 0
+    for (const h of selection.hashes) if (!shown.has(h)) n++
+    return n
   })
 
   // ── faceted sidebar counts ───────────────────────────────────────────────
@@ -226,10 +254,15 @@
       if (addOpen) return (addOpen = false)
       if (throttleOpen) return (throttleOpen = false)
       if (detail.activeHash) return detail.close()
+      if (filtersOpen) return (filtersOpen = false)
       if (selection.size) return selection.clear()
       return
     }
     if (typing || addOpen || throttleOpen || removeDialog.open) return
+    // Enter / Space activate the focused control (button, link, filter, row);
+    // only with nothing interactive focused do they drive the list cursor
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement)?.closest?.('button, a, [role="button"], [role="checkbox"], summary'))
+      return
     if (e.key === '?') {
       e.preventDefault()
       helpOpen = !helpOpen
@@ -238,6 +271,8 @@
     if (helpOpen) return
     // when the detail modal is open, swallow nav (Escape handled above)
     if (detail.activeHash) return
+    // row navigation and row actions only exist in the list
+    if (view.mode !== 'list' && e.key !== 'a' && e.key !== 'v') return
 
     const rows = visible
     const idx = rows.findIndex((r) => r.hash === view.cursor)
@@ -263,12 +298,12 @@
       case 'x':
       case ' ':
         e.preventDefault()
-        if (view.cursor) selection.toggle(view.cursor)
+        if (cursorRow()) selection.toggle(view.cursor!)
         break
       case 'o':
       case 'Enter':
         e.preventDefault()
-        if (view.cursor) detail.open(view.cursor)
+        if (cursorRow()) detail.open(view.cursor!)
         break
       case 'a':
         e.preventDefault()
@@ -323,11 +358,20 @@
   <div class="flex min-h-0 flex-1">
     <!-- ───────── sidebar (full-height left rail; list only) ───────── -->
     {#if view.mode !== 'insight'}
-      <aside class="hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] md:flex">
+      {#if filtersOpen}
+        <div class="drawer-bd" onclick={() => (filtersOpen = false)} role="presentation"></div>
+      {/if}
+      <aside class="sidebar hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] md:flex" class:drawer={filtersOpen} aria-label="filters">
         <!-- brand sits in a 54px-tall slot matching the header height, so it doesn't
              shift vertically when switching list ↔ insight (where it lives in the
              header). -mx-4 lets the divider span the full sidebar width. -->
-        <div class="-mx-4 flex h-[54px] shrink-0 items-center border-b border-line px-4"><Brand /></div>
+        <div class="-mx-4 flex h-[54px] shrink-0 items-center gap-2 border-b border-line px-4">
+          <Brand class="min-w-0 flex-1" />
+          {#if filtersOpen}
+            {#if activeFilters}<button class="tbtn" onclick={resetFilters}>RESET</button>{/if}
+            <button class="modal-x" onclick={() => (filtersOpen = false)} aria-label="close filters">✕</button>
+          {/if}
+        </div>
 
         <div class="cap-box px-[13px] pb-[11px] pt-[13px]">
           <div class="cap">transfer</div>
@@ -348,22 +392,22 @@
         <div class="flex flex-col gap-px">
           <div class="mb-[7px] text-[10px] uppercase tracking-[0.16em] text-dim">// status</div>
           {#each statusFilters.filter((f) => !f.hidden?.()) as f (f.key)}
-            <div class="frow" class:on={view.status === f.key} onclick={() => (view.status = f.key)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.status = f.key)}>
+            <button type="button" class="frow" class:on={view.status === f.key} aria-pressed={view.status === f.key} onclick={() => (view.status = f.key)}>
               <span class="mk">{f.mark}</span>{f.label}<span class="ct">{f.count()}</span>
-            </div>
+            </button>
           {/each}
         </div>
 
         {#if labels.length}
           <div class="flex flex-col gap-px">
             <div class="mb-[7px] text-[10px] uppercase tracking-[0.16em] text-dim">// labels</div>
-            <div class="frow" class:on={view.label === null} onclick={() => (view.label = null)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.label = null)}>
+            <button type="button" class="frow" class:on={view.label === null} aria-pressed={view.label === null} onclick={() => (view.label = null)}>
               <span class="mk">·</span>all<span class="ct">{labelBase.length}</span>
-            </div>
+            </button>
             {#each labels as [name, count] (name)}
-              <div class="frow" class:on={view.label === name} onclick={() => (view.label = name)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.label = name)}>
+              <button type="button" class="frow" class:on={view.label === name} aria-pressed={view.label === name} onclick={() => (view.label = name)}>
                 <span class="mk">·</span>{name}<span class="ct">{count}</span>
-              </div>
+              </button>
             {/each}
           </div>
         {/if}
@@ -371,13 +415,13 @@
         {#if trackers.length}
           <div class="flex flex-col gap-px">
             <div class="mb-[7px] text-[10px] uppercase tracking-[0.16em] text-dim">// tracker</div>
-            <div class="frow" class:on={view.tracker === null} onclick={() => (view.tracker = null)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.tracker = null)}>
+            <button type="button" class="frow" class:on={view.tracker === null} aria-pressed={view.tracker === null} onclick={() => (view.tracker = null)}>
               <span class="mk">·</span>all<span class="ct">{trackerBase.length}</span>
-            </div>
+            </button>
             {#each trackers as [host, count] (host)}
-              <div class="frow" class:on={view.tracker === host} onclick={() => (view.tracker = host)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.tracker = host)}>
+              <button type="button" class="frow" class:on={view.tracker === host} aria-pressed={view.tracker === host} onclick={() => (view.tracker = host)}>
                 <span class="mk">·</span>{host}<span class="ct">{count}</span>
-              </div>
+              </button>
             {/each}
           </div>
         {/if}
@@ -386,7 +430,7 @@
 
     <!-- ───────── main column (top bar lives here; inset for list, full-width for insight) ───────── -->
     <main class="flex min-w-0 flex-1 flex-col">
-      <header class="flex h-[54px] shrink-0 items-center gap-[14px] border-b border-line px-4">
+      <header class="flex shrink-0 flex-wrap items-center gap-x-[14px] gap-y-2 border-b border-line px-4 py-2 md:h-[54px] md:flex-nowrap md:py-0">
         {#if view.mode === 'insight'}
           <!-- insight has no torrent list to filter; show the brand where search would be
                (the sidebar — and its brand — is hidden in this mode) -->
@@ -394,7 +438,7 @@
         {:else}
           <!-- svelte-ignore a11y_click_events_have_key_events -->
           <div
-            class="searchbar flex h-9 min-w-0 flex-1 cursor-text items-center gap-2 rounded-md border border-line px-[13px] {searchActive || view.search ? 'active' : ''}"
+            class="searchbar order-last flex h-9 min-w-0 flex-1 basis-full cursor-text items-center gap-2 md:order-none md:basis-auto rounded-md border border-line px-[13px] {searchActive || view.search ? 'active' : ''}"
             style="background:color-mix(in srgb, var(--primary) 3%, transparent)"
             onclick={() => searchEl?.focus()}
             role="searchbox"
@@ -420,10 +464,13 @@
           </div>
         {/if}
 
-        <div class="flex shrink-0 gap-2">
-          <button class="tbtn {view.mode === 'list' ? 'solid' : ''}" onclick={() => (view.mode = 'list')}><span>≡</span> LIST</button>
-          <button class="tbtn {view.mode === 'insight' ? 'solid' : ''}" onclick={() => (view.mode = 'insight')}><span>▤</span> INSIGHT</button>
-          <button class="tbtn acc" onclick={() => (addOpen = true)}><span>+</span> ADD</button>
+        <div class="flex shrink-0 gap-2 max-md:ml-auto">
+          {#if view.mode === 'list'}
+            <button class="tbtn md:hidden {activeFilters ? 'solid' : ''}" onclick={() => (filtersOpen = true)} aria-label="filters{activeFilters ? ` (${activeFilters} active)` : ''}"><span>⚲</span>{#if activeFilters}<b>{activeFilters}</b>{/if}</button>
+          {/if}
+          <button class="tbtn {view.mode === 'list' ? 'solid' : ''}" onclick={() => (view.mode = 'list')}><span>≡</span><span class="max-sm:sr-only"> LIST</span></button>
+          <button class="tbtn {view.mode === 'insight' ? 'solid' : ''}" onclick={() => (view.mode = 'insight')}><span>▤</span><span class="max-sm:sr-only"> INSIGHT</span></button>
+          <button class="tbtn acc" onclick={() => (addOpen = true)}><span>+</span><span class="max-sm:sr-only"> ADD</span></button>
           <button class="tbtn" onclick={() => (throttleOpen = true)} title="rate limits"><span>⇅</span></button>
           <button class="tbtn" onclick={toggleMode} title="theme">
             <span class="hidden dark:inline">☀</span><span class="inline dark:hidden">☾</span>
@@ -433,7 +480,7 @@
 
       {#if selection.size > 0 && view.mode !== 'insight'}
         <div class="bulkbar">
-          <span class="bulk-count"><b>{selection.size}</b> selected</span>
+          <span class="bulk-count"><b>{selection.size}</b> selected{#if hiddenSelected}<span class="bulk-hidden"> · {hiddenSelected} hidden by filters</span>{/if}</span>
           <span class="bulk-clear" onclick={() => selection.clear()} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && selection.clear()}>✕ clear</span>
           <div class="bulk-actions">
             <button class="bbtn" onclick={startSel}>▶ RESUME</button>
@@ -456,12 +503,12 @@
   </div>
 
   <!-- ───────── status line ───────── -->
-  <footer class="flex h-7 shrink-0 items-center justify-between border-t border-line px-4 text-[11px] text-dim">
-    <span class="flex items-center gap-2">
+  <footer class="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-line px-4 text-[11px] text-dim">
+    <span class="flex min-w-0 items-center gap-2 truncate">
       <span class="inline-block size-1.5 rounded-full {connDot}" style="box-shadow:0 0 6px currentColor"></span>
       {connLabel} · {globals.torrentCount} torrents · {counts.seeding} seeding · {counts.downloading} downloading
     </span>
-    <span>{rtVersion}</span>
+    <span class="shrink-0 max-md:hidden">{rtVersion}</span>
   </footer>
 </div>
 

@@ -276,7 +276,7 @@
       {#if detail.loading && detail.files.length === 0}
         <p class="text-dim">loading…</p>
       {:else}
-        <div class="flex flex-col gap-px">
+        <div class="rd-wide flex flex-col gap-px">
           {#each detail.files as f (f.index)}
             {@const base = f.path.split('/').pop() ?? f.path}
             {@const dir = f.path.includes('/') ? f.path.slice(0, f.path.length - base.length) : ''}
@@ -301,7 +301,7 @@
         <p class="text-dim">{detail.loading ? 'loading…' : 'no connected peers'}</p>
       {:else}
         {@const cols = 'grid-template-columns:32px 110px 1fr 70px 60px 60px 60px 46px'}
-        <div class="flex flex-col gap-px">
+        <div class="rd-wide flex flex-col gap-px">
           <div class="grid items-center gap-3 px-2 pb-1.5 text-[9.5px] uppercase tracking-[0.1em] text-dim" style={cols}>
             <span>cc</span><span>address</span><span>client</span><span>flags</span>
             <!-- ↓/↑ headers sort the peer list by speed; ↓ desc by default -->

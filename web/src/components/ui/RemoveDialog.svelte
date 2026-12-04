@@ -28,7 +28,6 @@
   sd="✕"
   width={460}
   bdClass="rd-bd"
-  trapFocus
   dismissible={!removeDialog.busy}
 >
   <div class="rd-confirm">

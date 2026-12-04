@@ -30,7 +30,12 @@ class DetailState {
     this.tab = 'general' // every newly-opened torrent starts on PIECES, not a stale tab
     this.speedDown = []
     this.speedUp = []
+    // drop the previous torrent's tab data so it never shows (or gets acted on)
+    // under this torrent's name while the first request is in flight
     this.pieces = null
+    this.files = []
+    this.peers = []
+    this.trackers = []
     this.load()
   }
   close() {
@@ -41,19 +46,33 @@ class DetailState {
     this.load()
   }
 
+  // Shares refreshSeq with refreshActive(): a response applies only while its
+  // torrent and tab are still showing and no newer request has started.
   async load() {
     const h = this.activeHash
+    const tab = this.tab
     if (!h) return
+    const seq = ++this.refreshSeq
+    const live = () => seq === this.refreshSeq && this.activeHash === h && this.tab === tab
     this.loading = true
     try {
-      if (this.tab === 'general') this.pieces = (await api.getPieces(h)) ?? null
-      else if (this.tab === 'files') this.files = (await api.getFiles(h)) ?? []
-      else if (this.tab === 'peers') this.peers = (await api.getPeers(h)) ?? []
-      else if (this.tab === 'trackers') this.trackers = (await api.getTrackers(h)) ?? []
+      if (tab === 'general') {
+        const d = (await api.getPieces(h)) ?? null
+        if (live()) this.pieces = d
+      } else if (tab === 'files') {
+        const d = (await api.getFiles(h)) ?? []
+        if (live()) this.files = d
+      } else if (tab === 'peers') {
+        const d = (await api.getPeers(h)) ?? []
+        if (live()) this.peers = d
+      } else if (tab === 'trackers') {
+        const d = (await api.getTrackers(h)) ?? []
+        if (live()) this.trackers = d
+      }
     } catch {
       /* toast shown */
     } finally {
-      this.loading = false
+      if (seq === this.refreshSeq) this.loading = false
     }
   }
 
@@ -64,7 +83,8 @@ class DetailState {
   async refreshActive() {
     const h = this.activeHash
     const tab = this.tab
-    if (!h || this.busy) return
+    // a foreground load() owns the seq until it lands (else its loading flag sticks)
+    if (!h || this.busy || this.loading) return
     const seq = ++this.refreshSeq
     const path =
       tab === 'general'

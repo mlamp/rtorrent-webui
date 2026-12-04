@@ -3,12 +3,18 @@
   import { view, type ColumnKey } from '$lib/stores/view.svelte'
   import { selection } from '$lib/stores/selection.svelte'
   import type { TorrentRow as TRow } from '$lib/stores/torrents.svelte'
+  import { narrow } from '$lib/stores/media.svelte'
 
   let { rows }: { rows: TRow[] } = $props()
 
   // shared grid template: select · name · progress · rate · size · ratio · eta · added
-  const COLS = '26px minmax(0,1fr) 150px 86px 58px 50px 50px 70px'
-  const ROW_H = 46
+  const WIDE_COLS = '26px minmax(0,1fr) 150px 86px 58px 50px 50px 70px'
+  // phone: select · two-line cell (name / progress · rate · size)
+  const NARROW_COLS = '26px minmax(0,1fr)'
+  const compact = $derived(narrow.current)
+  const COLS = $derived(compact ? NARROW_COLS : WIDE_COLS)
+  // one height shared by the rows and the virtualizer's math
+  const ROW_H = $derived(compact ? 58 : 46)
   const OVERSCAN = 6
 
   let scrollTop = $state(0)
@@ -45,11 +51,25 @@
 <div class="flex h-full flex-col">
   <div
     class="grid shrink-0 items-center border-b border-line px-[18px] py-[9px] text-[10.5px] uppercase tracking-[0.13em] text-dim"
-    style="grid-template-columns:{COLS}; gap:13px"
+    style="grid-template-columns:{COLS}; gap:{compact ? 10 : 13}px"
   >
     <div class="selcell" onclick={toggleAll} role="presentation">
       <span class="chk" class:on={allSelected} class:part={someSelected}>{someSelected && !allSelected ? '–' : '✓'}</span>
     </div>
+    {#if compact}
+      <!-- phone: the sortable columns as one row of sort keys over the two-line cell -->
+      <div class="flex min-w-0 items-center gap-3 overflow-x-auto">
+        {#each headers.filter((h) => h.key !== 'ratio' && h.key !== 'eta' && h.key !== 'added') as h (h.key)}
+          <button
+            class="sortable flex shrink-0 items-center gap-[5px] {view.sortKey === h.key ? 'act text-acc' : 'hover:text-dim2'}"
+            onclick={() => view.toggleSort(h.key)}
+          >
+            {h.label}
+            {#if view.sortKey === h.key}<span class="sarrow">{view.sortDir === 1 ? '▲' : '▼'}</span>{/if}
+          </button>
+        {/each}
+      </div>
+    {:else}
     {#each headers as h (h.key)}
       <button
         class="sortable flex items-center gap-[5px] {h.right ? 'justify-end' : ''} {view.sortKey === h.key ? 'act text-acc' : 'hover:text-dim2'}"
@@ -59,6 +79,7 @@
         <span class="sarrow">{view.sortKey === h.key ? (view.sortDir === 1 ? '▲' : '▼') : '▲▼'}</span>
       </button>
     {/each}
+    {/if}
   </div>
 
   <div
@@ -73,7 +94,7 @@
     {:else}
       <div style="height:{padTop}px"></div>
       {#each slice as t (t.hash)}
-        <TorrentRow {t} cols={COLS} />
+        <TorrentRow {t} cols={COLS} {compact} height={ROW_H} />
       {/each}
       <div style="height:{padBottom}px"></div>
     {/if}

@@ -185,9 +185,19 @@
         toast.success('Added 1 torrent')
       } else {
         const fn = tab === 'magnet' ? api.addMagnet : api.addURL
-        const res = await Promise.allSettled(lines(tab === 'magnet' ? magnet : url).map((l) => fn(l, label || undefined, start, saveTo)))
-        const ok = res.filter((r) => r.status === 'fulfilled').length
+        const ls = lines(tab === 'magnet' ? magnet : url)
+        const res = await Promise.allSettled(ls.map((l) => fn(l, label || undefined, start, saveTo)))
+        const failed = ls.filter((_, i) => res[i].status === 'rejected')
+        const ok = ls.length - failed.length
         if (ok > 0) toast.success(`Added ${ok} torrent${ok > 1 ? 's' : ''}`)
+        if (failed.length > 0) {
+          // keep only the lines that failed (each already toasted its error) so
+          // they can be fixed and retried; the dialog stays open
+          if (tab === 'magnet') magnet = failed.join('\n')
+          else url = failed.join('\n')
+          toast.error(`${failed.length} not added; kept in the dialog to retry`)
+          return
+        }
       }
       open = false
       reset()

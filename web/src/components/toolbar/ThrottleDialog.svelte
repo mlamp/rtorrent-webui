@@ -43,7 +43,7 @@
   <div class="fld">
     <div class="fld-l">↓ download</div>
     <label class="opt-row">
-      <input type="number" min="0" bind:value={down} class="inp tabular-nums text-right" />
+      <input type="number" min="0" bind:value={down} data-autofocus aria-label="download limit (KiB/s)" class="inp tabular-nums text-right" />
       <span class="text-[11px] text-dim">KiB/s</span>
     </label>
     <div class="mt-2 flex gap-1.5">
@@ -56,7 +56,7 @@
   <div class="fld" style="margin-bottom:0">
     <div class="fld-l">↑ upload</div>
     <label class="opt-row">
-      <input type="number" min="0" bind:value={up} class="inp tabular-nums text-right" />
+      <input type="number" min="0" bind:value={up} aria-label="upload limit (KiB/s)" class="inp tabular-nums text-right" />
       <span class="text-[11px] text-dim">KiB/s</span>
     </label>
     <div class="mt-2 flex gap-1.5">

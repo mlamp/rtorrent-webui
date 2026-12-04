@@ -8,7 +8,8 @@
   import { short, ratio, eta, relativeTime } from '$lib/format'
   import { trackerBadge, rowMessage } from '$lib/trackers'
 
-  let { t, cols }: { t: TorrentRow; cols: string } = $props()
+  // compact: the phone layout, two lines per row (name / progress · rate · size)
+  let { t, cols, compact = false, height = 46 }: { t: TorrentRow; cols: string; compact?: boolean; height?: number } = $props()
 
   const SEG = 26
 
@@ -68,7 +69,7 @@
   class:selected
   class:cursor
   class:sweep={t.sweeping}
-  style="grid-template-columns:{cols}; height:46px; gap:13px; --seg-c:{SEGVAR[t.status]}"
+  style="grid-template-columns:{cols}; height:{height}px; gap:{compact ? 10 : 13}px; --seg-c:{SEGVAR[t.status]}"
   onclick={() => detail.open(t.hash)}
   role="button"
   tabindex="-1"
@@ -87,7 +88,7 @@
     <span class="chk" class:on={selected}>✓</span>
   </div>
 
-  <div class="flex min-w-0 items-center gap-2">
+  {#snippet nameLine()}
     <span class="w-3 shrink-0 text-center text-[11px]" style="color:{SEGVAR[t.status]}">{MARK[t.status]}</span>
     <span class="truncate text-[12.5px]" style="color:var(--foreground)">{t.name}</span>
     {#if t.label}
@@ -107,31 +108,52 @@
     {#if msg}
       <span class="ml-1 max-w-[45%] truncate text-[10px] {t.status === 'error' ? 'text-status-error' : 'text-status-check'}" title={msg}>{msg}</span>
     {/if}
-  </div>
+  {/snippet}
 
-  <div class="flex items-center gap-[9px]">
-    <div class="seg">
-      {#each Array(SEG) as _, i (i)}
-        <i
-          class="sg"
-          class:on={i < filled}
-          class:lead={isDl && i === filled && t.done < 1}
-          class:flash={i >= flashFrom && i < flashTo}
-        ></i>
-      {/each}
+  {#if compact}
+    <!-- phone: name on top; progress · rate · size underneath (no rate morph) -->
+    <div class="flex min-w-0 flex-col justify-center gap-[5px]">
+      <div class="flex min-w-0 items-center gap-2">{@render nameLine()}</div>
+      <div class="flex min-w-0 items-center gap-2 text-[11px]">
+        <div class="seg">
+          {#each Array(SEG) as _, i (i)}
+            <i class="sg" class:on={i < filled}></i>
+          {/each}
+        </div>
+        <span class="w-8 shrink-0 text-right text-acc">{Math.round(t.done * 100)}%</span>
+        <span class="w-[104px] shrink-0 truncate text-right">
+          {#if dirs === 0}<span class="text-dim">idle</span>{:else}{#if t.downRate > 0}<span class="text-primary">↓{short(t.downRate)}</span>{/if}{#if dirs === 2}&nbsp;{/if}{#if t.upRate > 0}<span class="text-acc2">↑{short(t.upRate)}</span>{/if}{/if}
+        </span>
+        <span class="w-12 shrink-0 text-right text-foreground/70">{short(t.size)}<span class="text-dim">B</span></span>
+      </div>
     </div>
-    <span class="w-8 shrink-0 text-right text-[11.5px] text-acc">{Math.round(t.done * 100)}%</span>
-  </div>
+  {:else}
+    <div class="flex min-w-0 items-center gap-2">{@render nameLine()}</div>
 
-  <!-- RATE: morphs between two compact lines / one enlarged solo line / muted idle -->
-  <div class="rate rate-{dirs}">
-    <span class="ln d {t.downRate > 0 ? 'on' : 'off'} {dirs === 1 && t.downRate > 0 ? 'solo' : ''}">↓{short(t.downRate)}<small>B/s</small></span>
-    <span class="ln u {t.upRate > 0 ? 'on' : 'off'} {dirs === 1 && t.upRate > 0 ? 'solo' : ''}">↑{short(t.upRate)}<small>B/s</small></span>
-    <span class="ln idle {dirs === 0 ? 'on solo' : 'off'}">idle</span>
-  </div>
+    <div class="flex items-center gap-[9px]">
+      <div class="seg">
+        {#each Array(SEG) as _, i (i)}
+          <i
+            class="sg"
+            class:on={i < filled}
+            class:lead={isDl && i === filled && t.done < 1}
+            class:flash={i >= flashFrom && i < flashTo}
+          ></i>
+        {/each}
+      </div>
+      <span class="w-8 shrink-0 text-right text-[11.5px] text-acc">{Math.round(t.done * 100)}%</span>
+    </div>
 
-  <div class="text-right text-[12.5px] text-foreground/70">{short(t.size)}<span class="ml-px text-[10px] text-dim">B</span></div>
-  <div class="text-right text-[12px] text-acc2">{ratio(t.ratio)}</div>
-  <div class="text-right text-[12px] text-dim">{eta(t.etaSeconds)}</div>
-  <div class="text-right text-[12px] text-dim">{relativeTime(t.added)}</div>
+    <!-- RATE: morphs between two compact lines / one enlarged solo line / muted idle -->
+    <div class="rate rate-{dirs}">
+      <span class="ln d {t.downRate > 0 ? 'on' : 'off'} {dirs === 1 && t.downRate > 0 ? 'solo' : ''}">↓{short(t.downRate)}<small>B/s</small></span>
+      <span class="ln u {t.upRate > 0 ? 'on' : 'off'} {dirs === 1 && t.upRate > 0 ? 'solo' : ''}">↑{short(t.upRate)}<small>B/s</small></span>
+      <span class="ln idle {dirs === 0 ? 'on solo' : 'off'}">idle</span>
+    </div>
+
+    <div class="text-right text-[12.5px] text-foreground/70">{short(t.size)}<span class="ml-px text-[10px] text-dim">B</span></div>
+    <div class="text-right text-[12px] text-acc2">{ratio(t.ratio)}</div>
+    <div class="text-right text-[12px] text-dim">{eta(t.etaSeconds)}</div>
+    <div class="text-right text-[12px] text-dim">{relativeTime(t.added)}</div>
+  {/if}
 </div>

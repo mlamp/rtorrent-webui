@@ -3,6 +3,7 @@
   import type { Status } from '$lib/types/torrent'
   import { detail } from '$lib/stores/detail.svelte'
   import RowDetail from './RowDetail.svelte'
+  import { focusTrap } from '$lib/focusTrap'
 
   let { t }: { t: TorrentRow } = $props()
 
@@ -18,7 +19,7 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div class="modal-bd" onclick={() => detail.close()} role="presentation">
-  <div class="modal" style="width:880px" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" tabindex="-1">
+  <div class="modal detail-modal" style="width:880px" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label={t.name} tabindex="-1" use:focusTrap>
     <div class="modal-top">
       <div class="modal-title">
         <span class="sd">{MARK[t.status]}</span>
