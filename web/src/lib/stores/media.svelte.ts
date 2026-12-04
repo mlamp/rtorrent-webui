@@ -1,5 +1,5 @@
 import { MediaQuery } from 'svelte/reactivity'
 
-// Below Tailwind's `md` breakpoint: the phone layout (compact two-line rows,
-// sidebar as a drawer).
-export const narrow = new MediaQuery('(max-width: 767px)', false)
+// Below Tailwind's `lg` breakpoint the 300 px sidebar would starve the table,
+// so its filters open as a drawer instead.
+export const drawerSidebar = new MediaQuery('(max-width: 1023px)', false)

@@ -24,7 +24,12 @@
     }
   })
 
+  // whole, non-negative KiB/s; a cleared field (null) or a fraction can't apply
+  const valid = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0
+  const canApply = $derived(valid(down) && valid(up) && !busy)
+
   async function apply() {
+    if (!canApply) return
     busy = true
     try {
       await api.setThrottle(down * 1024, up * 1024)
@@ -48,7 +53,7 @@
     </label>
     <div class="mt-2 flex gap-1.5">
       {#each PRESETS as p (p.kib)}
-        <button type="button" class="tbtn {down === p.kib ? 'solid' : ''}" onclick={() => (down = p.kib)}>{p.label}</button>
+        <button type="button" class="tbtn {down === p.kib ? 'solid' : ''}" title={p.kib ? `${p.kib / 1024} MiB/s` : 'unlimited'} onclick={() => (down = p.kib)}>{p.label}</button>
       {/each}
     </div>
   </div>
@@ -61,13 +66,13 @@
     </label>
     <div class="mt-2 flex gap-1.5">
       {#each PRESETS as p (p.kib)}
-        <button type="button" class="tbtn {up === p.kib ? 'solid' : ''}" onclick={() => (up = p.kib)}>{p.label}</button>
+        <button type="button" class="tbtn {up === p.kib ? 'solid' : ''}" title={p.kib ? `${p.kib / 1024} MiB/s` : 'unlimited'} onclick={() => (up = p.kib)}>{p.label}</button>
       {/each}
     </div>
   </div>
 
   {#snippet footer()}
     <button class="rd-btn sp" onclick={() => (open = false)}>CANCEL</button>
-    <button class="tbtn acc" style={busy ? 'opacity:.4;pointer-events:none' : ''} onclick={apply}>{busy ? 'APPLYING…' : 'APPLY'}</button>
+    <button class="tbtn acc" disabled={!canApply} onclick={apply}>{busy ? 'APPLYING…' : 'APPLY'}</button>
   {/snippet}
 </Modal>

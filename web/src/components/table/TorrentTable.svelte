@@ -1,18 +1,30 @@
 <script lang="ts">
-  import TorrentRow from './TorrentRow.svelte'
+  import TorrentRow, { type RowLayout } from './TorrentRow.svelte'
   import { view, type ColumnKey } from '$lib/stores/view.svelte'
   import { selection } from '$lib/stores/selection.svelte'
   import type { TorrentRow as TRow } from '$lib/stores/torrents.svelte'
-  import { narrow } from '$lib/stores/media.svelte'
 
-  let { rows }: { rows: TRow[] } = $props()
+  let {
+    rows,
+    emptyText = '// no torrents',
+    onClear,
+  }: { rows: TRow[]; emptyText?: string; onClear?: () => void } = $props()
 
-  // shared grid template: select · name · progress · rate · size · ratio · eta · added
-  const WIDE_COLS = '26px minmax(0,1fr) 150px 86px 58px 50px 50px 70px'
-  // phone: select · two-line cell (name / progress · rate · size)
-  const NARROW_COLS = '26px minmax(0,1fr)'
-  const compact = $derived(narrow.current)
-  const COLS = $derived(compact ? NARROW_COLS : WIDE_COLS)
+  // The layout follows the table's own width (not the viewport), so a narrow
+  // window with the sidebar open never squeezes the name column to nothing.
+  //   wide:    select · name · progress · rate · size · ratio · eta · added
+  //   mid:     drops eta and added
+  //   compact: select · two-line cell (name / progress · rate · size)
+  let tableW = $state(1200)
+  const layout = $derived<RowLayout>(tableW < 690 ? 'compact' : tableW < 960 ? 'mid' : 'wide')
+  const COLS = $derived(
+    layout === 'compact'
+      ? '26px minmax(0,1fr)'
+      : layout === 'mid'
+        ? '26px minmax(0,1fr) 150px 86px 58px 50px'
+        : '26px minmax(0,1fr) 150px 86px 58px 50px 50px 70px',
+  )
+  const compact = $derived(layout === 'compact')
   // one height shared by the rows and the virtualizer's math
   const ROW_H = $derived(compact ? 58 : 46)
   const OVERSCAN = 6
@@ -31,7 +43,9 @@
   const padBottom = $derived(Math.max(0, totalH - end * ROW_H))
 
   const allSelected = $derived(rows.length > 0 && rows.every((t) => selection.has(t.hash)))
-  const someSelected = $derived(selection.size > 0 && !allSelected)
+  // mixed only when some VISIBLE row is selected (selected rows hidden by the
+  // filters don't make the visible set "partly selected")
+  const someSelected = $derived(!allSelected && selection.size > 0 && rows.some((t) => selection.has(t.hash)))
   function toggleAll() {
     const on = !allSelected
     for (const t of rows) selection.set(t.hash, on)
@@ -40,7 +54,7 @@
   const headers: { key: ColumnKey; label: string; right?: boolean }[] = [
     { key: 'name', label: 'NAME' },
     { key: 'done', label: 'PROGRESS' },
-    { key: 'rate', label: 'RATE' },
+    { key: 'rate', label: 'RATE', right: true },
     { key: 'size', label: 'SIZE', right: true },
     { key: 'ratio', label: 'RATIO', right: true },
     { key: 'eta', label: 'ETA', right: true },
@@ -48,13 +62,21 @@
   ]
 </script>
 
-<div class="flex h-full flex-col">
+<div class="flex h-full flex-col" bind:clientWidth={tableW}>
   <div
     class="grid shrink-0 items-center border-b border-line px-[18px] py-[9px] text-[10.5px] uppercase tracking-[0.13em] text-dim"
     style="grid-template-columns:{COLS}; gap:{compact ? 10 : 13}px"
   >
-    <div class="selcell" onclick={toggleAll} role="presentation">
-      <span class="chk" class:on={allSelected} class:part={someSelected}>{someSelected && !allSelected ? '–' : '✓'}</span>
+    <div
+      class="selcell"
+      onclick={toggleAll}
+      onkeydown={(e) => (e.key === ' ' || e.key === 'Enter') && (e.preventDefault(), toggleAll())}
+      role="checkbox"
+      aria-checked={allSelected ? 'true' : someSelected ? 'mixed' : 'false'}
+      aria-label="select all shown torrents"
+      tabindex="0"
+    >
+      <span class="chk" class:on={allSelected} class:part={someSelected} aria-hidden="true">{someSelected ? '–' : '✓'}</span>
     </div>
     {#if compact}
       <!-- phone: the sortable columns as one row of sort keys over the two-line cell -->
@@ -70,7 +92,7 @@
         {/each}
       </div>
     {:else}
-    {#each headers as h (h.key)}
+    {#each headers.filter((h) => layout === 'wide' || (h.key !== 'eta' && h.key !== 'added')) as h (h.key)}
       <button
         class="sortable flex items-center gap-[5px] {h.right ? 'justify-end' : ''} {view.sortKey === h.key ? 'act text-acc' : 'hover:text-dim2'}"
         onclick={() => view.toggleSort(h.key)}
@@ -90,11 +112,14 @@
     class="min-h-0 flex-1 overflow-auto"
   >
     {#if total === 0}
-      <div class="grid h-40 place-items-center text-sm text-dim">// no torrents</div>
+      <div class="flex h-40 flex-col items-center justify-center gap-3 text-sm text-dim">
+        <span>{emptyText}</span>
+        {#if onClear}<button class="tbtn" onclick={onClear}>CLEAR FILTERS</button>{/if}
+      </div>
     {:else}
       <div style="height:{padTop}px"></div>
       {#each slice as t (t.hash)}
-        <TorrentRow {t} cols={COLS} {compact} height={ROW_H} />
+        <TorrentRow {t} cols={COLS} {layout} height={ROW_H} />
       {/each}
       <div style="height:{padBottom}px"></div>
     {/if}

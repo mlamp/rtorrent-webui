@@ -214,8 +214,8 @@
       <div class="rd-stat"><div class="rd-stat-l">downloaded</div><div class="rd-stat-v">{short(t.completed)}B</div></div>
       <div class="rd-stat"><div class="rd-stat-l">uploaded</div><div class="rd-stat-v text-acc2">{short(t.upTotal)}B</div></div>
       <div class="rd-stat"><div class="rd-stat-l">ratio</div><div class="rd-stat-v text-acc2">{ratio(t.ratio)}</div></div>
-      <div class="rd-stat"><div class="rd-stat-l">peers</div><div class="rd-stat-v">{t.peersConnected}/{t.seedsConnected}</div></div>
-      <div class="rd-stat"><div class="rd-stat-l">status</div><div class="rd-stat-v">{t.status}</div></div>
+      <div class="rd-stat"><div class="rd-stat-l">peers · seeds</div><div class="rd-stat-v">{t.peersConnected} · {t.seedsConnected}</div></div>
+      <div class="rd-stat"><div class="rd-stat-l">status</div><div class="rd-stat-v">{t.status === 'hashing' ? 'checking' : t.status}</div></div>
       <!-- "added" = the first time TorUI observed this torrent (stable across
            restarts; persisted in the history DB). rtorrent has no reliable added-at
            of its own — d.load_date re-stamps on restart, d.creation_date is the
@@ -300,7 +300,7 @@
       {#if detail.peers.length === 0}
         <p class="text-dim">{detail.loading ? 'loading…' : 'no connected peers'}</p>
       {:else}
-        {@const cols = 'grid-template-columns:32px 110px 1fr 70px 60px 60px 60px 46px'}
+        {@const cols = 'grid-template-columns:32px 110px minmax(120px,1fr) 70px 60px 60px 60px 46px'}
         <div class="rd-wide flex flex-col gap-px">
           <div class="grid items-center gap-3 px-2 pb-1.5 text-[9.5px] uppercase tracking-[0.1em] text-dim" style={cols}>
             <span>cc</span><span>address</span><span>client</span><span>flags</span>

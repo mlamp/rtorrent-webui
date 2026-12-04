@@ -12,7 +12,7 @@
   import { detail } from '$lib/stores/detail.svelte'
   import { removeDialog } from '$lib/stores/removeDialog.svelte'
   import { config } from '$lib/stores/config.svelte'
-  import { narrow } from '$lib/stores/media.svelte'
+  import { drawerSidebar } from '$lib/stores/media.svelte'
   import { connectSSE } from '$lib/api/sse'
   import { api, bulk } from '$lib/api/client'
   import { short, trackerHost } from '$lib/format'
@@ -34,13 +34,17 @@
   // phone: the sidebar's filters open as a drawer
   let filtersOpen = $state(false)
   $effect(() => {
-    if (!narrow.current) filtersOpen = false
+    if (!drawerSidebar.current) filtersOpen = false
   })
   const activeFilters = $derived((view.status !== 'all' ? 1 : 0) + (view.label !== null ? 1 : 0) + (view.tracker !== null ? 1 : 0))
   function resetFilters() {
     view.status = 'all'
     view.label = null
     view.tracker = null
+  }
+  function clearFilters() {
+    resetFilters()
+    view.search = ''
   }
 
   // act on the current selection, or — when nothing is selected — the cursor row,
@@ -157,6 +161,21 @@
     }
     return c
   })
+
+  // daemon-wide footer counts: the whole set, whatever the filters show
+  const totals = $derived.by(() => {
+    let seeding = 0,
+      downloading = 0
+    for (const t of all) {
+      if (t.status === 'seeding') seeding++
+      else if (t.status === 'downloading') downloading++
+    }
+    return { seeding, downloading }
+  })
+  // what an empty list means: still connecting, filtered out, or truly none
+  const emptyText = $derived(
+    all.length > 0 ? '// no torrents match the filters' : globals.connection === 'live' ? '// no torrents' : '// connecting…',
+  )
 
   const labels = $derived.by(() => {
     const present = [...new Set(all.map((t) => t.label).filter(Boolean))].sort((a, b) => a.localeCompare(b))
@@ -361,14 +380,14 @@
       {#if filtersOpen}
         <div class="drawer-bd" onclick={() => (filtersOpen = false)} role="presentation"></div>
       {/if}
-      <aside class="sidebar hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] md:flex" class:drawer={filtersOpen} aria-label="filters">
+      <aside class="sidebar hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] lg:flex" class:drawer={filtersOpen} aria-label="filters">
         <!-- brand sits in a 54px-tall slot matching the header height, so it doesn't
              shift vertically when switching list ↔ insight (where it lives in the
              header). -mx-4 lets the divider span the full sidebar width. -->
         <div class="-mx-4 flex h-[54px] shrink-0 items-center gap-2 border-b border-line px-4">
           <Brand class="min-w-0 flex-1" />
+          {#if activeFilters}<button class="tbtn" onclick={resetFilters}>RESET</button>{/if}
           {#if filtersOpen}
-            {#if activeFilters}<button class="tbtn" onclick={resetFilters}>RESET</button>{/if}
             <button class="modal-x" onclick={() => (filtersOpen = false)} aria-label="close filters">✕</button>
           {/if}
         </div>
@@ -429,44 +448,47 @@
     {/if}
 
     <!-- ───────── main column (top bar lives here; inset for list, full-width for insight) ───────── -->
-    <main class="flex min-w-0 flex-1 flex-col">
+    <main class="flex min-w-0 flex-1 flex-col overflow-x-clip">
       <header class="flex shrink-0 flex-wrap items-center gap-x-[14px] gap-y-2 border-b border-line px-4 py-2 md:h-[54px] md:flex-nowrap md:py-0">
         {#if view.mode === 'insight'}
           <!-- insight has no torrent list to filter; show the brand where search would be
                (the sidebar — and its brand — is hidden in this mode) -->
           <Brand class="min-w-0 flex-1" />
         {:else}
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
+          <!-- click anywhere in the box focuses the input (mouse convenience; the input itself is tabbable) -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
           <div
             class="searchbar order-last flex h-9 min-w-0 flex-1 basis-full cursor-text items-center gap-2 md:order-none md:basis-auto rounded-md border border-line px-[13px] {searchActive || view.search ? 'active' : ''}"
             style="background:color-mix(in srgb, var(--primary) 3%, transparent)"
             onclick={() => searchEl?.focus()}
-            role="searchbox"
-            aria-label="filter torrents"
-            tabindex="-1"
+            role="search"
           >
             <span class="text-[12.5px] text-dim">~/torrents</span>
             <span class="text-primary">$</span>
             <span class="text-acc2">grep</span>
+            <!-- decorative prompt caret: only while the field is empty and idle (right after the prompt); the
+                 native caret shows the real insertion point once focused -->
+            {#if !view.search && !searchActive}<span class="caret" aria-hidden="true">▋</span>{/if}
             <input
               bind:this={searchEl}
               bind:value={view.search}
               onfocus={() => (searchActive = true)}
               onblur={() => (searchActive = false)}
               class="min-w-[40px] flex-1 border-0 bg-transparent text-[13px] text-foreground outline-none"
-              style="caret-color:transparent"
+              style="caret-color:var(--primary)"
               spellcheck="false"
+              aria-label="filter torrents by name or hash"
             />
-            <span class="caret">▋</span>
             {#if view.search}
               <span class="whitespace-nowrap text-[11.5px] text-dim">{visible.length} match{visible.length === 1 ? '' : 'es'}</span>
+              <button class="modal-x" style="width:22px;height:22px;font-size:11px" onclick={(e) => { e.stopPropagation(); view.search = ''; searchEl?.focus() }} aria-label="clear search">✕</button>
             {/if}
           </div>
         {/if}
 
-        <div class="flex shrink-0 gap-2 max-md:ml-auto">
-          {#if view.mode === 'list'}
-            <button class="tbtn md:hidden {activeFilters ? 'solid' : ''}" onclick={() => (filtersOpen = true)} aria-label="filters{activeFilters ? ` (${activeFilters} active)` : ''}"><span>⚲</span>{#if activeFilters}<b>{activeFilters}</b>{/if}</button>
+        <div class="flex shrink-0 gap-2 max-lg:ml-auto">
+          {#if view.mode === 'list' && drawerSidebar.current}
+            <button class="tbtn {activeFilters ? 'solid' : ''}" onclick={() => (filtersOpen = true)} aria-label="filters{activeFilters ? ` (${activeFilters} active)` : ''}"><span>⚲</span>{#if activeFilters}<b>{activeFilters}</b>{/if}</button>
           {/if}
           <button class="tbtn {view.mode === 'list' ? 'solid' : ''}" onclick={() => (view.mode = 'list')}><span>≡</span><span class="max-sm:sr-only"> LIST</span></button>
           <button class="tbtn {view.mode === 'insight' ? 'solid' : ''}" onclick={() => (view.mode = 'insight')}><span>▤</span><span class="max-sm:sr-only"> INSIGHT</span></button>
@@ -494,7 +516,7 @@
            height so TorrentTable's h-full / InsightView flex:1 resolve correctly -->
       <div class="flex min-h-0 flex-1 flex-col">
         {#if view.mode === 'list'}
-          <TorrentTable rows={visible} />
+          <TorrentTable rows={visible} {emptyText} onClear={all.length > 0 ? clearFilters : undefined} />
         {:else}
           <InsightView />
         {/if}
@@ -506,7 +528,7 @@
   <footer class="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-line px-4 text-[11px] text-dim">
     <span class="flex min-w-0 items-center gap-2 truncate">
       <span class="inline-block size-1.5 rounded-full {connDot}" style="box-shadow:0 0 6px currentColor"></span>
-      {connLabel} · {globals.torrentCount} torrents · {counts.seeding} seeding · {counts.downloading} downloading
+      {connLabel} · {globals.torrentCount} torrents{#if visible.length !== all.length}&nbsp;({visible.length} shown){/if} · {totals.seeding} seeding · {totals.downloading} downloading
     </span>
     <span class="shrink-0 max-md:hidden">{rtVersion}</span>
   </footer>

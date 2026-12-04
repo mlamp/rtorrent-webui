@@ -8,5 +8,5 @@
 </script>
 
 <div class="brand {cls}">
-  ▚ {config.name || 'TORUI'}<span class="ml-0.5 text-[13px] font-normal tracking-[0.04em] text-dim">::{config.name ? 'TorUI' : 'rtorrent'}</span>
+  ▚ {config.name || 'TORUI'}<span class="ml-0.5 text-[13px] max-sm:hidden font-normal tracking-[0.04em] text-dim">::{config.name ? 'TorUI' : 'rtorrent'}</span>
 </div>
