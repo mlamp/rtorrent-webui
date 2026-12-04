@@ -26,7 +26,7 @@ test('bulk REMOVE opens a confirm dialog; CANCEL is focused and Escape dismisses
   // CANCEL is the safe default focus — Enter must never hit the destructive action.
   await expect(page.getByRole('button', { name: 'CANCEL' })).toBeFocused()
   // Capability is OFF on the mock server: no checkbox, an explanatory note instead.
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByText("file deletion is disabled by this server's config")).toBeVisible()
   await page.screenshot({ path: 'e2e/screenshots/remove-confirm.png' })
 
@@ -106,7 +106,7 @@ test('capability ON: checkbox arms the destructive action and the toast is truth
   await page.locator('.bulkbar .bbtn.danger').click()
   await expect(dialog(page)).toBeVisible()
 
-  const box = page.getByRole('checkbox')
+  const box = page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox')
   await expect(box).toBeVisible()
   await box.check()
 
@@ -162,10 +162,10 @@ test('delete-files checkbox is locked while a removal is in flight', async ({ pa
   await page.emulateMedia({ colorScheme: 'dark' })
   await selectFirstRow(page)
   await page.locator('.bulkbar .bbtn.danger').click()
-  await page.getByRole('checkbox').check()
+  await page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox').check()
   await page.getByRole('button', { name: 'DELETE FILES' }).click()
   // mid-flight the box can't be toggled, so the armed consequence copy can't lie.
-  await expect(page.getByRole('checkbox')).toBeDisabled()
+  await expect(page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox')).toBeDisabled()
   await expect(dialog(page)).toBeHidden({ timeout: 5000 })
 })
 
@@ -183,7 +183,7 @@ test('capability ON but box unchecked sends no ?data=true', async ({ page }) => 
   await page.emulateMedia({ colorScheme: 'dark' })
   await selectFirstRow(page)
   await page.locator('.bulkbar .bbtn.danger').click()
-  await expect(page.getByRole('checkbox')).not.toBeChecked() // box starts OFF (never sticky)
+  await expect(page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox')).not.toBeChecked() // box starts OFF (never sticky)
   await page.getByRole('button', { name: 'REMOVE', exact: true }).click()
   await expect(dialog(page)).toBeHidden()
   expect(deletedURL).not.toContain('?data=true')
@@ -195,7 +195,7 @@ test('config fetch failure shows a distinct "capabilities unknown" note (not "di
   await selectFirstRow(page)
   await page.locator('.bulkbar .bbtn.danger').click()
   await expect(dialog(page)).toBeVisible()
-  await expect(page.getByRole('checkbox')).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'rtorrent.remove' }).getByRole('checkbox')).toHaveCount(0)
   await expect(page.getByText('server capabilities unknown')).toBeVisible()
   await expect(page.getByText("disabled by this server's config")).toHaveCount(0)
 })

@@ -9,6 +9,7 @@
  */
 
 /* ---- light (adaptation) ---- */
+/* text tokens hold >= 4.5:1 (WCAG AA) on --background and --card */
 :root {
   --radius: 3px;
   --background: #eef2f8;
@@ -17,32 +18,32 @@
   --card-foreground: #16233a;
   --popover: #f8fafd;
   --popover-foreground: #16233a;
-  --primary: #1f7ae0;
+  --primary: #1668c8;
   --primary-foreground: #ffffff;
   --secondary: #e3ebf7;
   --secondary-foreground: #16233a;
   --muted: #e7edf6;
-  --muted-foreground: #5a6b85;
+  --muted-foreground: #44536b;
   --accent: #e1ebfa;
   --accent-foreground: #16233a;
-  --destructive: #e5484d;
+  --destructive: #c92a31;
   --destructive-foreground: #ffffff;
   --border: #d3deef;
   --input: #c4d3ea;
-  --ring: #1f7ae0;
+  --ring: #1668c8;
 
-  --acc: #1f7ae0;
-  --acc2: #0d9488;
-  --dim: #7587a3;
-  --dim2: #5a6b85;
-  --warn: #c98a00;
+  --acc: #1668c8;
+  --acc2: #0a766d;
+  --dim: #5c6e8a;
+  --dim2: #44536b;
+  --warn: #8a5d00;
   --line: #d3deef;
 
-  --status-download: #1f7ae0;
-  --status-seed: #0d9488;
-  --status-stopped: #8a98b0;
-  --status-error: #e5484d;
-  --status-check: #c98a00;
+  --status-download: #1668c8;
+  --status-seed: #0a766d;
+  --status-stopped: #5c6e8a;
+  --status-error: #c92a31;
+  --status-check: #8a5d00;
 
   --glow: 0 0 0 transparent; /* glow off in light */
 }
@@ -60,7 +61,7 @@
   --secondary: #141d2e;
   --secondary-foreground: #cfe3ff;
   --muted: #0b0e15;
-  --muted-foreground: #7e8fab;
+  --muted-foreground: #93a3bd;
   --accent: #11203a;
   --accent-foreground: #e7f1ff;
   --destructive: #ff7676;
@@ -71,14 +72,14 @@
 
   --acc: #4aa3ff;
   --acc2: #39e0c8;
-  --dim: #5a6b85;
-  --dim2: #7e8fab;
+  --dim: #7385a1;
+  --dim2: #93a3bd;
   --warn: #fbbf24;
   --line: rgba(74, 163, 255, 0.16);
 
   --status-download: #4aa3ff;
   --status-seed: #39e0c8;
-  --status-stopped: #5a6b85;
+  --status-stopped: #7385a1;
   --status-error: #ff7676;
   --status-check: #fbbf24;
 }
@@ -378,6 +379,8 @@ body {
   font-weight: 700;
   letter-spacing: 0.12em;
   color: var(--primary);
+  white-space: nowrap;
+  overflow: hidden;
 }
 .dark .brand {
   text-shadow: 0 0 14px color-mix(in srgb, var(--primary) 55%, transparent);
@@ -437,6 +440,8 @@ body {
 /* filter rows */
 .frow {
   display: flex;
+  width: 100%;
+  text-align: left;
   align-items: center;
   gap: 9px;
   padding: 5px 7px;
@@ -710,6 +715,9 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  /* the whole row height is the hit area, not just the 15 px box */
+  align-self: stretch;
+  cursor: pointer;
 }
 .chk {
   width: 15px;
@@ -744,7 +752,7 @@ body {
 /* ---- sort affordance ---- */
 .sarrow {
   font-size: 8px;
-  opacity: 0.45;
+  opacity: 0.7;
   line-height: 1;
 }
 .sortable.act .sarrow {
@@ -761,26 +769,20 @@ body {
   color: var(--acc2);
 }
 
-/* ---- RATE cell morph (handover §3) ---- */
+/* ---- RATE cell: ↓ over ↑ in fixed, right-aligned slots ---- */
 .rate {
   display: flex;
   flex-direction: column;
   justify-content: center;
-  line-height: 1.2;
+  align-items: flex-end;
+  line-height: 1.25;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   overflow: hidden;
 }
 .rate .ln {
   display: block;
   white-space: nowrap;
-  max-height: 15px;
-  opacity: 1;
-  transition:
-    max-height 0.34s cubic-bezier(0.4, 0, 0.2, 1),
-    opacity 0.26s ease,
-    font-size 0.3s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.3s ease,
-    margin 0.3s ease;
 }
 .rate .ln.d {
   color: var(--acc);
@@ -788,37 +790,17 @@ body {
 .rate .ln.u {
   color: var(--acc2);
 }
+.rate .ln.zero {
+  color: var(--dim);
+}
 .rate .ln.idle {
   color: var(--dim);
   letter-spacing: 0.06em;
-  font-size: 10.5px;
 }
-.rate .ln.off {
-  max-height: 0;
-  opacity: 0;
-  transform: translateY(-3px);
-  margin: 0;
-}
-.rate .ln.solo {
-  font-size: 14px;
-  font-weight: 600;
-  max-height: 22px;
-  letter-spacing: -0.01em;
-  text-shadow: 0 0 9px currentColor;
-}
-.rate .ln.idle.solo {
-  font-size: 11.5px;
-  font-weight: 400;
-  text-shadow: none;
-}
-/* small "B/s" unit suffix — em-relative so it tracks the .ln font-size morph
-   (11.5px compact ↔ 14px solo), matching the sidebar/insight rate styling. */
 .rate .ln small {
   font-size: 0.78em;
-  font-weight: 400;
-  opacity: 0.55;
+  opacity: 0.8;
   margin-left: 1px;
-  text-shadow: none;
 }
 
 /* ---- bulk action bar ---- */
@@ -1066,9 +1048,11 @@ body {
   color: var(--status-error);
   background: color-mix(in srgb, var(--status-error) 12%, transparent);
 }
+/* a dead backup tracker is common: neutral, so a real warning (amber) and an
+   all-failing error (red) stand out across 1000+ rows */
 .trk-badge.partial {
-  color: var(--dim);
-  border-color: color-mix(in srgb, var(--status-check) 45%, transparent);
+  color: var(--dim2);
+  border-color: var(--line);
 }
 .trk-badge.warning {
   color: var(--status-check);
@@ -1180,7 +1164,7 @@ body {
 }
 .ip-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 16px;
   margin-bottom: 16px;
 }
@@ -1727,4 +1711,95 @@ body {
 .kbd-hint:hover .kbd {
   border-color: color-mix(in srgb, var(--primary) 45%, transparent);
   color: var(--foreground);
+}
+.bulk-hidden {
+  color: var(--status-check);
+  text-shadow: none;
+}
+
+/* ---- phone: sidebar filters as a drawer ---- */
+.sidebar.drawer {
+  display: flex;
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 95;
+  width: min(300px, 86vw);
+  background: var(--background);
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.5);
+}
+.drawer-bd {
+  position: fixed;
+  inset: 0;
+  z-index: 94;
+  background: rgba(4, 6, 11, 0.6);
+}
+
+/* ---- phone: dialogs fit the screen ---- */
+@media (max-width: 767px) {
+  .modal-bd {
+    padding: 8px;
+  }
+  .modal {
+    max-height: calc(100dvh - 16px);
+  }
+  .modal-foot {
+    flex-wrap: wrap;
+  }
+  .rd-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .rd-tabs {
+    overflow-x: auto;
+  }
+  .rd-trkrow {
+    flex-wrap: wrap;
+    gap: 6px 12px;
+  }
+  .rd-trkname {
+    min-width: 0;
+    flex: 1 1 calc(100% - 30px);
+  }
+  /* bulk bar: count line, then the actions full-width underneath */
+  .bulkbar {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+  .bulk-actions {
+    margin-left: 0;
+    flex: 1 1 100%;
+  }
+  .bbtn {
+    flex: 1;
+    justify-content: center;
+  }
+  .bulk-count {
+    white-space: normal;
+  }
+  /* wide peer / file tables scroll sideways inside the tab, not the page */
+  .rd-wide {
+    overflow-x: auto;
+  }
+  .rd-wide > * {
+    min-width: 680px;
+  }
+}
+@media (max-width: 767px) {
+  /* keyboard-shortcut hint: no keyboard on a phone, and it covers the last row */
+  .kbd-hint {
+    display: none;
+  }
+}
+
+/* ---- reduced motion: no pulses, sweeps, blinking caret or slides ---- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

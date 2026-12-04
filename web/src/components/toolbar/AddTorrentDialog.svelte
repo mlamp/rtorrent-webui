@@ -123,7 +123,7 @@
         e.stopPropagation() // close the dropdown only — don't let App.svelte blur the field
         closeList()
       }
-      return // closed: let it bubble (App blurs the input, as today)
+      return // closed: let it bubble (App closes the dialog)
     }
     if (e.key === 'Enter') {
       e.preventDefault()
@@ -184,10 +184,25 @@
         if (file) await api.addFile(file, label || undefined, start, saveTo)
         toast.success('Added 1 torrent')
       } else {
-        const fn = tab === 'magnet' ? api.addMagnet : api.addURL
-        const res = await Promise.allSettled(lines(tab === 'magnet' ? magnet : url).map((l) => fn(l, label || undefined, start, saveTo)))
-        const ok = res.filter((r) => r.status === 'fulfilled').length
+        // the tab and text as submitted: the user may switch tabs or keep
+        // typing while the requests run
+        const sentTab = tab
+        const sentText = sentTab === 'magnet' ? magnet : url
+        const fn = sentTab === 'magnet' ? api.addMagnet : api.addURL
+        const ls = lines(sentText)
+        const res = await Promise.allSettled(ls.map((l) => fn(l, label || undefined, start, saveTo)))
+        const failed = ls.filter((_, i) => res[i].status === 'rejected')
+        const ok = ls.length - failed.length
         if (ok > 0) toast.success(`Added ${ok} torrent${ok > 1 ? 's' : ''}`)
+        if (failed.length > 0) {
+          // keep only the lines that failed (each already toasted its error) so
+          // they can be fixed and retried; the dialog stays open
+          // (only if that field still holds what was sent, never over newer edits)
+          if (sentTab === 'magnet' && magnet === sentText) magnet = failed.join('\n')
+          else if (sentTab === 'url' && url === sentText) url = failed.join('\n')
+          toast.error(`${failed.length} not added; kept in the dialog to retry`)
+          return
+        }
       }
       open = false
       reset()

@@ -1,4 +1,4 @@
-import { trackerFailing, trackerBadge, rowMessage, isTrackerError, isTrackerMessage } from '../src/lib/trackers.ts'
+import { trackerFailing, trackerBadge, rowMessage, isTrackerError, isTrackerMessage, shortReason } from '../src/lib/trackers.ts'
 
 let pass = 0,
   fail = 0
@@ -74,9 +74,21 @@ ok('ok health has no badge', trackerBadge(row({ trackerHealth: 'ok', trackersTot
 {
   const b = trackerBadge(row({ trackerHealth: 'partial', trackerMessage: 'Could not resolve hostname', trackersFailing: 1, trackersTotal: 3 }))
   ok('partial is a quiet partial badge', b?.kind === 'partial')
-  ok('partial badge shows the count', !!b && b.label.includes('1/3'), JSON.stringify(b))
+  ok('partial badge says the trackers are down', !!b && b.label === '1/3 trk down', JSON.stringify(b))
 }
-ok('warning is a warning badge', trackerBadge(row({ trackerHealth: 'warning', trackerMessage: 'outdated', trackersTotal: 1 }))?.kind === 'warning')
+{
+  const b = trackerBadge(row({ trackerHealth: 'warning', trackerMessage: 'outdated', trackersTotal: 1 }))
+  ok('warning is a warning badge', b?.kind === 'warning')
+  ok('warning badge says warn', b?.label === 'trk warn', JSON.stringify(b))
+}
+
+// The row shows the reason without libtorrent's boilerplate; the tooltip and
+// the detail keep the full text.
+ok('failure reason unwrapped', shortReason('Failure reason "Unregistered torrent"') === 'Unregistered torrent')
+ok('tracker warning prefix dropped', shortReason('Tracker warning: torrent not registered with this tracker') === 'torrent not registered with this tracker')
+ok('tracker message prefix dropped', shortReason('tracker message: banned client') === 'banned client')
+ok('plain text kept', shortReason('Could not connect to server') === 'Could not connect to server')
+ok('two-family form kept', shortReason('v4 : Timeout  |  v6 : Refused') === 'v4 : Timeout  |  v6 : Refused')
 
 // The raw d.message text is hidden only when a badge already explains the same
 // tracker problem; a non-tracker message, or any message on a daemon without

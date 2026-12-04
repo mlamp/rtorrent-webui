@@ -49,12 +49,24 @@ export function trackerBadge(t: RowTrackerFields): TrackerBadge | null {
         title: `${t.trackersTotal === 1 ? 'Tracker' : `All ${t.trackersTotal} trackers`} failing: ${t.trackerMessage}`,
       }
     case 'partial':
-      return { kind: 'partial', label: `${n} trk`, title: `${n} trackers failing: ${t.trackerMessage}` }
+      return { kind: 'partial', label: `${n} trk down`, title: `${n} trackers failing: ${t.trackerMessage}` }
     case 'warning':
-      return { kind: 'warning', label: 'trk', title: `Tracker warning: ${t.trackerMessage}` }
+      return { kind: 'warning', label: 'trk warn', title: `Tracker warning: ${t.trackerMessage}` }
     default:
       return null
   }
+}
+
+/**
+ * A tracker message without libtorrent's boilerplate, for the row where width
+ * is scarce: `Failure reason "X"` becomes X, and the `Tracker warning: ` /
+ * `tracker message: ` prefixes go. The tooltip and the detail keep the full text.
+ */
+export function shortReason(msg: string): string {
+  const m = /^Failure reason "(.*)"$/s.exec(msg)
+  if (m) return m[1]
+  for (const p of ['Tracker warning: ', 'tracker message: ']) if (msg.startsWith(p)) return msg.slice(p.length)
+  return msg
 }
 
 /** d.message text that came from a tracker announce (rtorrent's "Tracker: [...]"). */

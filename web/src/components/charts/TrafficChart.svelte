@@ -39,7 +39,8 @@
   const n = $derived(points.length)
 
   // ── value (Y) axis ─ niceMax shared with the sidebar sparkline ──────────────
-  const maxVal = $derived(niceMax(Math.max(...points.map((p) => Math.max(p.down, p.up)), 1)))
+  // floor 1 KiB/s: an idle series still gets distinct tick labels (0 256 512 768 1K)
+  const maxVal = $derived(niceMax(Math.max(...points.map((p) => Math.max(p.down, p.up)), 1024)))
   const yTicks = $derived([0, 0.25, 0.5, 0.75, 1].map((f) => ({ f, v: maxVal * f })))
 
   // ── time (X) axis ─ the window is the server-dictated [start, end], NOT the
@@ -154,7 +155,9 @@
     {#if dlPath}<path d={dlPath} fill="none" stroke={dlColor} stroke-width="1.7" stroke-linecap="round" filter="url(#{uid}-g)" />{/if}
     <!-- guaranteed flat 0 baseline when there's no drawable line (empty / degenerate
          window), so the chart is never blank -->
-    {#if !dlPath}
+    {#if n === 0}
+      <text x={padL + plotW / 2} y={padT + plotH / 2} text-anchor="middle" font-size="10.5" fill="var(--muted-foreground)" font-family="var(--font-mono, monospace)">// no history yet</text>
+    {:else if !dlPath}
       <line x1={padL} y1={padT + plotH} x2={w - padR} y2={padT + plotH} stroke={dlColor} stroke-width="1.6" stroke-opacity="0.6" stroke-linecap="round" />
     {/if}
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { focusTrap } from '$lib/focusTrap'
   let { open = $bindable(false) }: { open?: boolean } = $props()
 
   const sections: { title: string; rows: { keys: string[]; label: string }[] }[] = [
@@ -41,7 +42,7 @@
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div class="modal-bd" onclick={() => (open = false)} role="presentation">
-    <div class="modal" style="width:540px" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" tabindex="-1">
+    <div class="modal" style="width:540px" onclick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="keyboard shortcuts" tabindex="-1" use:focusTrap>
       <div class="modal-top">
         <div class="modal-title"><span class="sd">?</span> keyboard</div>
         <button class="modal-x" onclick={() => (open = false)} aria-label="close">✕</button>
