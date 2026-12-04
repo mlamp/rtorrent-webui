@@ -99,21 +99,34 @@ func decodePeers(rows [][]json.RawMessage) []model.Peer {
 	return out
 }
 
+// trackerMsgFields extend trackerFields on daemons with per-tracker messages.
+var trackerMsgFields = []string{"t.error_message=", "t.warning_message="}
+
 func (c *Client) Trackers(ctx context.Context, hash string) ([]model.Tracker, error) {
-	rows, err := multicallRows(c, ctx, "t.multicall", hash, trackerFields...)
+	withMsgs := c.trackerMsgs.supported()
+	fields := trackerFields
+	if withMsgs {
+		fields = append(append([]string(nil), trackerFields...), trackerMsgFields...)
+	}
+	rows, err := multicallRows(c, ctx, "t.multicall", hash, fields...)
+	if err != nil && withMsgs && isMissingTrackerMsgCmd(err) {
+		c.announceCap(c.trackerMsgs.downgrade(c.clock()))
+		withMsgs = false
+		rows, err = multicallRows(c, ctx, "t.multicall", hash, trackerFields...)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return decodeTrackers(rows), nil
+	return decodeTrackers(rows, withMsgs), nil
 }
 
-func decodeTrackers(rows [][]json.RawMessage) []model.Tracker {
+func decodeTrackers(rows [][]json.RawMessage, withMsgs bool) []model.Tracker {
 	out := make([]model.Tracker, 0, len(rows))
 	for i, r := range rows {
 		if len(r) < len(trackerFields) {
 			continue
 		}
-		out = append(out, model.Tracker{
+		tr := model.Tracker{
 			Index:       i,
 			URL:         asStr(r[0]),
 			Enabled:     asIntRaw(r[1]) != 0,
@@ -123,7 +136,12 @@ func decodeTrackers(rows [][]json.RawMessage) []model.Tracker {
 			Failed:      asIntRaw(r[5]),
 			FailedAt:    asIntRaw(r[6]),
 			SuccessAt:   asIntRaw(r[7]),
-		})
+		}
+		if withMsgs && len(r) >= len(trackerFields)+len(trackerMsgFields) {
+			e, w := cleanTrackerMessage(asStr(r[8])), cleanTrackerMessage(asStr(r[9]))
+			tr.ErrorMessage, tr.WarningMessage = &e, &w
+		}
+		out = append(out, tr)
 	}
 	return out
 }

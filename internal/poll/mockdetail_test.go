@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mlamp/rtorrent-webui/internal/api"
+	"github.com/mlamp/rtorrent-webui/internal/model"
 )
 
 // Pin the seam: MockDetail must satisfy api.DetailRPC, so a signature change to the
@@ -82,5 +83,54 @@ func TestBitsToHexMSBFirst(t *testing.T) {
 	got = bitsToHex([]bool{false, false, false, false, false, false, false, true, true})
 	if got != "0180" { // bit7 of byte0, then bit7(MSB) of byte1
 		t.Fatalf("bitsToHex = %q, want 0180", got)
+	}
+}
+
+// -mock must exercise every tracker-health state, and a row's summary must
+// agree with the trackers its detail tab lists.
+func TestMockTrackerHealthCoversEveryStateAndMatchesDetail(t *testing.T) {
+	torrents, g, err := MockSource(50)(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.TrackerMessages == nil || !*g.TrackerMessages {
+		t.Fatal("mock must advertise per-tracker messages")
+	}
+	seen := map[model.TrackerHealth]int{}
+	md := NewMockDetail()
+	for _, tr := range torrents {
+		seen[tr.TrackerHealth]++
+		trs, _ := md.Trackers(context.Background(), tr.Hash)
+		if int64(len(trs)) != tr.TrackersTotal {
+			t.Fatalf("%s: row says %d trackers, detail lists %d", tr.Hash, tr.TrackersTotal, len(trs))
+		}
+		failing := int64(0)
+		for _, d := range trs {
+			if d.ErrorMessage == nil || d.WarningMessage == nil {
+				t.Fatalf("%s: mock detail must carry message fields", tr.Hash)
+			}
+			if *d.ErrorMessage != "" {
+				failing++
+			}
+		}
+		if failing != tr.TrackersFailing {
+			t.Fatalf("%s: row failing=%d, detail failing=%d", tr.Hash, tr.TrackersFailing, failing)
+		}
+		if tr.TrackerHealth == model.TrackerHealthError && tr.TrackerMessage == "" {
+			t.Fatalf("%s: an all-failing row needs its message", tr.Hash)
+		}
+	}
+	for _, h := range []model.TrackerHealth{model.TrackerHealthOK, model.TrackerHealthWarning, model.TrackerHealthPartial, model.TrackerHealthError} {
+		if seen[h] == 0 {
+			t.Errorf("-mock 50 has no %q torrent", h)
+		}
+	}
+	// an unregistered torrent is a rejection: it errors the row and stays errored
+	src := MockSource(50)
+	for tick := 0; tick < 4; tick++ {
+		rows, _, _ := src(context.Background())
+		if rows[5].Status != model.StatusError || rows[5].DownRate != 0 {
+			t.Fatalf("tick %d: unregistered fixture status=%q down=%d", tick, rows[5].Status, rows[5].DownRate)
+		}
 	}
 }

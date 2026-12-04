@@ -1,8 +1,9 @@
 import type { Status } from '$lib/types/torrent'
 import { trackerHost } from '$lib/format'
+import { isTrackerError } from '$lib/trackers'
 import type { TorrentRow } from './torrents.svelte'
 
-export type StatusFilter = 'all' | 'active' | 'downloading' | 'seeding' | 'hashing' | 'stopped' | 'error'
+export type StatusFilter = 'all' | 'active' | 'downloading' | 'seeding' | 'hashing' | 'stopped' | 'error' | 'trackerError'
 export type ViewMode = 'list' | 'insight'
 export type ColumnKey =
   | 'name'
@@ -24,7 +25,7 @@ export type ColumnKey =
 // persisted. localStorage only; nothing server-side.
 const STORE_KEY = 'rtwebui.view.v1'
 const MODES: readonly ViewMode[] = ['list', 'insight']
-const STATUSES: readonly StatusFilter[] = ['all', 'active', 'downloading', 'seeding', 'hashing', 'stopped', 'error']
+const STATUSES: readonly StatusFilter[] = ['all', 'active', 'downloading', 'seeding', 'hashing', 'stopped', 'error', 'trackerError']
 const SORT_KEYS: readonly ColumnKey[] = ['name', 'size', 'done', 'downRate', 'upRate', 'rate', 'eta', 'ratio', 'status', 'label', 'added']
 
 function loadPrefs(): Record<string, unknown> {
@@ -82,9 +83,8 @@ if (typeof window !== 'undefined') {
   })
 }
 
-const statusMatch: Record<StatusFilter, (s: Status) => boolean> = {
+const statusMatch: Record<Exclude<StatusFilter, 'active' | 'trackerError'>, (s: Status) => boolean> = {
   all: () => true,
-  active: () => true, // handled by rate, see matches()
   downloading: (s) => s === 'downloading',
   seeding: (s) => s === 'seeding',
   hashing: (s) => s === 'hashing',
@@ -95,10 +95,19 @@ const statusMatch: Record<StatusFilter, (s: Status) => boolean> = {
 /** ACTIVE = anything currently transferring (down or up). */
 export const isActive = (t: TorrentRow): boolean => t.downRate > 0 || t.upRate > 0
 
+/**
+ * The status-axis filter. ACTIVE (rates) and TRACKER ERR (tracker health) live on
+ * the same sidebar axis but key on other row fields; this one predicate serves
+ * the list, the cross-filtered counts and anything else that filters by it.
+ */
+export function matchesStatus(t: TorrentRow, f: StatusFilter): boolean {
+  if (f === 'active') return isActive(t)
+  if (f === 'trackerError') return isTrackerError(t)
+  return statusMatch[f](t.status)
+}
+
 export function matches(t: TorrentRow, v: ViewState): boolean {
-  if (v.status === 'active') {
-    if (!isActive(t)) return false
-  } else if (!statusMatch[v.status](t.status)) return false
+  if (!matchesStatus(t, v.status)) return false
   if (v.label !== null && t.label !== v.label) return false
   if (v.tracker !== null && trackerHost(t.tracker) !== v.tracker) return false
   if (v.search) {
@@ -117,11 +126,7 @@ export function matches(t: TorrentRow, v: ViewState): boolean {
  * checks rather than spreading the $state instance, which wouldn't enumerate).
  */
 export function matchesExcept(t: TorrentRow, v: ViewState, except: 'status' | 'label' | 'tracker'): boolean {
-  if (except !== 'status') {
-    if (v.status === 'active') {
-      if (!isActive(t)) return false
-    } else if (!statusMatch[v.status](t.status)) return false
-  }
+  if (except !== 'status' && !matchesStatus(t, v.status)) return false
   if (except !== 'label' && v.label !== null && t.label !== v.label) return false
   if (except !== 'tracker' && v.tracker !== null && trackerHost(t.tracker) !== v.tracker) return false
   if (v.search) {

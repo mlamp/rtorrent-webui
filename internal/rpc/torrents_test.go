@@ -243,6 +243,18 @@ func TestDeriveStatus(t *testing.T) {
 		// "tracker message: ...", other revisions as "received error message: ..."
 		{"udp tracker rejection is an error", 1, 1, 1, 0, 0, 100, `Tracker: [tracker message: unregistered torrent]`, model.StatusError},
 		{"udp tracker rejection (alt spelling) is an error", 1, 1, 1, 0, 0, 100, `Tracker: [received error message: unregistered torrent]`, model.StatusError},
+		// rtorrent 0.16.29 prefixes every tracker message with its address family
+		// ("v4 : ", "v6 : ", or both joined by "  |  "); the rejection check must
+		// see through it or every unregistered torrent silently stops erroring.
+		{"0.16.29 family-prefixed rejection is an error", 1, 1, 1, 0, 0, 0, `Tracker: [v4 : Failure reason "Unregistered torrent"]`, model.StatusError},
+		{"0.16.29 v6 rejection is an error", 1, 1, 1, 0, 0, 0, `Tracker: [v6 : tracker message: unregistered torrent]`, model.StatusError},
+		{"0.16.29 dual-family rejection is an error", 1, 1, 1, 0, 0, 0, `Tracker: [v4 : Timeout was reached  |  v6 : Failure reason "Unregistered torrent"]`, model.StatusError},
+		{"0.16.29 family-prefixed transport failure stays a warning", 1, 1, 1, 0, 0, 0, `Tracker: [v4 : Could not connect to server]`, model.StatusSeeding},
+		{"0.16.29 dual-family transport failure stays a warning", 1, 1, 1, 0, 0, 0, `Tracker: [v4 : Timeout was reached  |  v6 : Could not resolve hostname]`, model.StatusSeeding},
+		// libtorrent turns an "unregistered"/"not registered" tracker WARNING into a
+		// failure "Tracker warning: <msg>" — the same authoritative rejection
+		{"converted unregistered warning is an error", 1, 1, 1, 0, 0, 0, `Tracker: [Tracker warning: torrent not registered with this tracker]`, model.StatusError},
+		{"0.16.29 converted unregistered warning is an error", 1, 1, 1, 0, 0, 0, `Tracker: [v4 : Tracker warning: torrent not registered with this tracker]`, model.StatusError},
 	}
 	for _, c := range cases {
 		if got := deriveStatus(c.state, c.isActive, c.isOpen, c.isHashCheck, c.hashing, c.left, c.message); got != c.want {

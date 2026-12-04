@@ -1,20 +1,72 @@
 import type { TrackerInfo } from '$lib/types/detail'
+import type { TrackerHealth } from '$lib/types/torrent'
 
 /**
- * A tracker is "failing" when it is enabled, has recorded at least one announce
- * failure, and its most recent attempt failed (last-failed is no older than
- * last-succeeded). rtorrent exposes per-tracker state only as counters +
- * timestamps — the failure TEXT lives in the torrent-wide d.message — so this
- * predicate is what drives the red dot / "failing" label in the detail view.
+ * Whether a tracker is failing.
  *
- * failedAt >= successAt (not strictly >) so a tracker that has only ever failed
- * (successAt == 0) and one whose fail/ok landed in the same second both read as
- * failing; a later success (successAt > failedAt) clears it.
+ * On rtorrent >= 0.16.29 the tracker reports its own error text (errorMessage):
+ * non-empty means its last announce failed, and that is authoritative.
+ *
+ * Older daemons expose only counters + timestamps (the failure TEXT lives in the
+ * torrent-wide d.message), so fall back to: enabled, at least one recorded
+ * failure, and the most recent attempt failed (last-failed no older than
+ * last-succeeded). failedAt >= successAt (not strictly >) so a tracker that has
+ * only ever failed (successAt == 0) and one whose fail/ok landed in the same
+ * second both read as failing; a later success clears it.
  *
  * Pure, so it is unit-tested (see web/test/trackers.test.ts).
  */
 export function trackerFailing(
-  tr: Pick<TrackerInfo, 'enabled' | 'failed' | 'failedAt' | 'successAt'>,
+  tr: Pick<TrackerInfo, 'enabled' | 'failed' | 'failedAt' | 'successAt' | 'errorMessage'>,
 ): boolean {
-  return tr.enabled && tr.failed > 0 && tr.failedAt >= tr.successAt
+  if (!tr.enabled) return false
+  if (tr.errorMessage !== undefined) return tr.errorMessage !== ''
+  return tr.failed > 0 && tr.failedAt >= tr.successAt
 }
+
+type RowTrackerFields = {
+  trackerHealth: TrackerHealth
+  trackerMessage: string
+  trackersFailing: number
+  trackersTotal: number
+  message: string
+}
+
+export type TrackerBadge = { kind: 'error' | 'partial' | 'warning'; label: string; title: string }
+
+/**
+ * The list row's tracker marker. 'error' (every tracker failing — unregistered,
+ * banned, all unreachable) is the loud one; a dead backup tracker ('partial') is
+ * common and must stay quiet across 1000+ rows; 'warning' is informational.
+ */
+export function trackerBadge(t: RowTrackerFields): TrackerBadge | null {
+  const n = `${t.trackersFailing}/${t.trackersTotal}`
+  switch (t.trackerHealth) {
+    case 'error':
+      return {
+        kind: 'error',
+        label: 'tracker',
+        title: `${t.trackersTotal === 1 ? 'Tracker' : `All ${t.trackersTotal} trackers`} failing: ${t.trackerMessage}`,
+      }
+    case 'partial':
+      return { kind: 'partial', label: `${n} trk`, title: `${n} trackers failing: ${t.trackerMessage}` }
+    case 'warning':
+      return { kind: 'warning', label: 'trk', title: `Tracker warning: ${t.trackerMessage}` }
+    default:
+      return null
+  }
+}
+
+/**
+ * The raw d.message text the row still shows. A tracker message ("Tracker: [...]")
+ * is hidden only when a badge already explains it; anything else — and every
+ * message on a daemon without per-tracker fields — shows as before.
+ */
+export function rowMessage(t: RowTrackerFields): string {
+  if (!t.message) return ''
+  if (t.message.startsWith('Tracker: [') && trackerBadge(t)) return ''
+  return t.message
+}
+
+/** The TRACKER ERR filter: every enabled tracker reports an error. */
+export const isTrackerError = (t: { trackerHealth: TrackerHealth }): boolean => t.trackerHealth === 'error'

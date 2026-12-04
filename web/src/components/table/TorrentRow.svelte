@@ -6,6 +6,7 @@
   import { detail } from '$lib/stores/detail.svelte'
   import { view } from '$lib/stores/view.svelte'
   import { short, ratio, eta, relativeTime } from '$lib/format'
+  import { trackerBadge, rowMessage } from '$lib/trackers'
 
   let { t, cols }: { t: TorrentRow; cols: string } = $props()
 
@@ -33,6 +34,8 @@
   const open = $derived(detail.activeHash === t.hash)
   const selected = $derived(selection.has(t.hash))
   const cursor = $derived(view.cursor === t.hash)
+  const badge = $derived(trackerBadge(t))
+  const msg = $derived(rowMessage(t))
 
   // rate-cell morph: how many directions are moving right now
   const dirs = $derived((t.downRate > 0 ? 1 : 0) + (t.upRate > 0 ? 1 : 0))
@@ -90,10 +93,19 @@
     {#if t.label}
       <span class="ml-1 shrink-0 rounded-sm border border-line px-1.5 text-[10px] text-acc2">{t.label}</span>
     {/if}
-    <!-- tracker messages ("Tracker: […]") come from ANY tracker in the set failing
-         and don't error the torrent — show them as an amber warning instead -->
-    {#if t.message}
-      <span class="ml-1 max-w-[45%] truncate text-[10px] {t.status === 'error' ? 'text-status-error' : 'text-status-check'}" title={t.message}>{t.message}</span>
+    <!-- per-tracker health (rtorrent >= 0.16.29): a loud marker only when EVERY
+         tracker fails (unregistered/banned/all dead); a dead backup stays quiet -->
+    {#if badge}
+      <span class="trk-badge {badge.kind}" title={badge.title}>{#if badge.kind === 'error'}✕ {/if}{badge.label}</span>
+      {#if badge.kind === 'error'}
+        <span class="ml-1 max-w-[45%] truncate text-[10px] text-status-error" title={badge.title}>{t.trackerMessage}</span>
+      {/if}
+    {/if}
+    <!-- d.message: tracker messages ("Tracker: […]") come from ANY tracker in the set
+         and don't error the torrent — amber unless the status is error. Hidden when
+         the badge above already explains the tracker problem. -->
+    {#if msg}
+      <span class="ml-1 max-w-[45%] truncate text-[10px] {t.status === 'error' ? 'text-status-error' : 'text-status-check'}" title={msg}>{msg}</span>
     {/if}
   </div>
 

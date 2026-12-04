@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
-import type { Status, TorrentWire, TorrentPatch } from '$lib/types/torrent'
+import type { Status, TorrentWire, TorrentPatch, TrackerHealth } from '$lib/types/torrent'
 import { nextSmoothRate, etaSecondsFor } from '$lib/eta'
 
 /**
@@ -29,6 +29,10 @@ export class TorrentRow {
   sizeChunks = $state(0)
   completedChunks = $state(0)
   chunkSize = $state(0)
+  trackerHealth = $state<TrackerHealth>('')
+  trackerMessage = $state('')
+  trackersFailing = $state(0)
+  trackersTotal = $state(0)
 
   // transient: true for ~1.4s after a download completes (drives the row sweep)
   sweeping = $state(false)
@@ -75,6 +79,10 @@ export class TorrentRow {
     if (p.sizeChunks !== undefined) this.sizeChunks = p.sizeChunks
     if (p.completedChunks !== undefined) this.completedChunks = p.completedChunks
     if (p.chunkSize !== undefined) this.chunkSize = p.chunkSize
+    if (p.trackerHealth !== undefined) this.trackerHealth = p.trackerHealth
+    if (p.trackerMessage !== undefined) this.trackerMessage = p.trackerMessage
+    if (p.trackersFailing !== undefined) this.trackersFailing = p.trackersFailing
+    if (p.trackersTotal !== undefined) this.trackersTotal = p.trackersTotal
 
     // a torrent that just finished (downloading -> seeding) gets a sweep flourish
     if (p.status !== undefined && prevStatus === 'downloading' && p.status === 'seeding') {

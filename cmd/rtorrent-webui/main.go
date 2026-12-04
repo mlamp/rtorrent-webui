@@ -92,6 +92,7 @@ func main() {
 
 	scgiClient := scgi.New(cfg.Rtorrent.Socket, cfg.Rtorrent.MaxInflight, 3*time.Second, cfg.Rtorrent.RPCTimeout.D())
 	rpcClient := rpc.New(scgiClient)
+	rpcClient.SetLogf(logger.Printf) // capability transitions only (e.g. per-tracker messages)
 
 	// One-time data hatch: rebuild the global series from the per-torrent rows
 	// and exit, before the poll loop / server start.

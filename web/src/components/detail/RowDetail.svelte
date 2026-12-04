@@ -12,6 +12,7 @@
   import { decodePieces } from '$lib/pieces'
   import { peerFlags } from '$lib/peers'
   import { trackerFailing } from '$lib/trackers'
+  import { globals } from '$lib/stores/globals.svelte'
 
   let { t }: { t: TorrentRow } = $props()
 
@@ -32,6 +33,9 @@
   // trackers are still loading (none fetched yet), leave it coloured rather than
   // prematurely dimming a possibly-real failure.
   const messageActive = $derived(t.status === 'error' || detail.trackers.length === 0 || detail.trackers.some(trackerFailing))
+  // rtorrent >= 0.16.29 reports each tracker's own error/warning text, which the
+  // rows below show; the torrent-wide d.message banner is then redundant.
+  const perTrackerMsgs = $derived(globals.trackerMessages === true || detail.trackers.some((tr) => tr.errorMessage !== undefined))
   // Piece counts: prefer the /pieces fetch's own counts so the map and the legend
   // always agree (same snapshot); fall back to the live SSE chunk fields until that
   // fetch lands.
@@ -320,10 +324,10 @@
         </div>
       {/if}
     {:else if detail.tab === 'trackers'}
-      <!-- the torrent-wide d.message is the only place rtorrent keeps the failure
-           TEXT (per-tracker state is counters only) — surface it here next to the
+      <!-- on daemons without per-tracker messages the torrent-wide d.message is the
+           only place rtorrent keeps the failure TEXT — surface it next to the
            per-tracker rows that say which tracker it came from -->
-      {#if t.message}
+      {#if t.message && !perTrackerMsgs}
         <div class="mb-2 truncate font-mono text-[11px]" style="color:{messageActive ? (t.status === 'error' ? 'var(--status-error)' : 'var(--status-check)') : 'var(--dim)'}" title={t.message}>{t.message}</div>
       {/if}
       {#if detail.trackers.length === 0}
@@ -331,15 +335,17 @@
       {:else}
         <div class="rd-trk">
           {#each detail.trackers as tr (tr.index)}
-            <!-- failing = the last announce attempt failed (rtorrent has no per-tracker
-                 error text, only counters/timestamps — the message itself lives in the
-                 torrent-wide d.message) -->
+            <!-- failing = the tracker's own error text when the daemon reports it,
+                 else the last announce attempt failed per counters/timestamps -->
             {@const failing = trackerFailing(tr)}
+            {@const warn = tr.enabled && !failing ? tr.warningMessage : ''}
             <div class="rd-trkrow">
-              <span class="rd-dot {tr.enabled ? (failing ? 'err' : 'ok') : 'idle'}"></span>
+              <span class="rd-dot {tr.enabled ? (failing ? 'err' : warn ? 'warn' : 'ok') : 'idle'}"></span>
               <span class="rd-trkname truncate font-mono" title={tr.url}>{tr.url}</span>
               {#if failing}
                 <span class="text-status-error" title="last failure {relativeTime(tr.failedAt)}{tr.successAt ? ` · last ok ${relativeTime(tr.successAt)}` : ' · never succeeded'}">failing</span>
+              {:else if warn}
+                <span class="text-status-check">warning</span>
               {:else}
                 <span class="text-dim2">{tr.latestEvent || (tr.enabled ? 'working' : 'disabled')}</span>
               {/if}
@@ -348,6 +354,11 @@
               </span>
               <button class="rd-btn ml-auto" onclick={() => detail.toggleTracker(tr.index, !tr.enabled)}>{tr.enabled ? 'disable' : 'enable'}</button>
             </div>
+            {#if failing && tr.errorMessage}
+              <div class="rd-trkmsg err" title={tr.errorMessage}>{tr.errorMessage}</div>
+            {:else if warn}
+              <div class="rd-trkmsg warn" title={warn}>{warn}</div>
+            {/if}
           {/each}
         </div>
       {/if}

@@ -51,4 +51,9 @@ type Tracker struct {
 	Failed      int64  `json:"failed"`
 	FailedAt    int64  `json:"failedAt"`  // unix; 0 = never failed
 	SuccessAt   int64  `json:"successAt"` // unix; 0 = never succeeded
+	// The tracker's own last error / warning text (rtorrent >= 0.16.29), with
+	// libtorrent's single address-family prefix removed. nil (field absent on
+	// the wire) means the daemon cannot report it; "" means nothing to report.
+	ErrorMessage   *string `json:"errorMessage,omitempty"`
+	WarningMessage *string `json:"warningMessage,omitempty"`
 }

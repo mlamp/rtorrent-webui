@@ -5,6 +5,7 @@
   import { torrents } from '$lib/stores/torrents.svelte'
   import { globals } from '$lib/stores/globals.svelte'
   import { view, matches, matchesExcept, isActive, compare, type StatusFilter } from '$lib/stores/view.svelte'
+  import { isTrackerError } from '$lib/trackers'
   import { lifecycle } from '$lib/stores/lifecycle.svelte'
   import type { Connection, RtHealth } from '$lib/stores/globals.svelte'
   import { selection } from '$lib/stores/selection.svelte'
@@ -116,9 +117,10 @@
   const trackerBase = $derived(all.filter((t) => matchesExcept(t, view, 'tracker')))
 
   const counts = $derived.by(() => {
-    const c = { all: statusBase.length, active: 0, downloading: 0, seeding: 0, hashing: 0, stopped: 0, error: 0 }
+    const c = { all: statusBase.length, active: 0, downloading: 0, seeding: 0, hashing: 0, stopped: 0, error: 0, trackerError: 0 }
     for (const t of statusBase) {
       if (isActive(t)) c.active++
+      if (isTrackerError(t)) c.trackerError++
       if (t.status === 'downloading') c.downloading++
       else if (t.status === 'seeding') c.seeding++
       else if (t.status === 'hashing') c.hashing++
@@ -145,7 +147,14 @@
     return present.map((host) => [host, m.get(host) ?? 0] as [string, number])
   })
 
-  const statusFilters: { key: StatusFilter; label: string; mark: string; count: () => number }[] = [
+  // TRACKER ERR needs per-tracker messages (rtorrent >= 0.16.29); without them the
+  // entry is hidden, and a persisted selection falls back to ALL once the daemon
+  // is confirmed to lack them (not while that is still unknown at startup).
+  $effect(() => {
+    if (globals.trackerMessages === false && view.status === 'trackerError') view.status = 'all'
+  })
+
+  const statusFilters: { key: StatusFilter; label: string; mark: string; count: () => number; hidden?: () => boolean }[] = [
     { key: 'all', label: 'ALL', mark: '✦', count: () => counts.all },
     { key: 'active', label: 'ACTIVE', mark: '⇅', count: () => counts.active },
     { key: 'downloading', label: 'DOWNLOADING', mark: '▶', count: () => counts.downloading },
@@ -153,6 +162,13 @@
     { key: 'hashing', label: 'CHECKING', mark: '⟳', count: () => counts.hashing },
     { key: 'stopped', label: 'STOPPED', mark: '■', count: () => counts.stopped },
     { key: 'error', label: 'ERROR', mark: '!', count: () => counts.error },
+    {
+      key: 'trackerError',
+      label: 'TRACKER ERR',
+      mark: '⚠',
+      count: () => counts.trackerError,
+      hidden: () => globals.trackerMessages !== true && view.status !== 'trackerError',
+    },
   ]
 
   // Transport axis — exhaustive over Connection (adding a member = compile error).
@@ -331,7 +347,7 @@
 
         <div class="flex flex-col gap-px">
           <div class="mb-[7px] text-[10px] uppercase tracking-[0.16em] text-dim">// status</div>
-          {#each statusFilters as f (f.key)}
+          {#each statusFilters.filter((f) => !f.hidden?.()) as f (f.key)}
             <div class="frow" class:on={view.status === f.key} onclick={() => (view.status = f.key)} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && (view.status = f.key)}>
               <span class="mk">{f.mark}</span>{f.label}<span class="ct">{f.count()}</span>
             </div>
