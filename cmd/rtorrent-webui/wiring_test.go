@@ -111,7 +111,7 @@ func TestNormalModeOpensConfiguredHistoryDB(t *testing.T) {
 func TestAPITorrentsServesOverlaidAdded(t *testing.T) {
 	const hash = "00000000000000000000000000000000000000AA"
 	const firstSeen = int64(1700000000) // stable first_seen recorded by history
-	const metainfo = int64(1600000000)  // unreliable creation_date from rtorrent
+	const started = int64(1800000000)   // rtorrent first start, later than first_seen (added stopped)
 
 	h, err := history.New(filepath.Join(t.TempDir(), "history.db"))
 	if err != nil {
@@ -121,7 +121,7 @@ func TestAPITorrentsServesOverlaidAdded(t *testing.T) {
 	h.Sample([]model.Torrent{{Hash: hash, DownTotal: 1}}, model.Globals{}, firstSeen)
 
 	base := poll.Source(func(context.Context) ([]model.Torrent, model.Globals, error) {
-		return []model.Torrent{{Hash: hash, Added: metainfo}}, model.Globals{}, nil
+		return []model.Torrent{{Hash: hash, Added: started}}, model.Globals{}, nil
 	})
 	src := overlayFirstSeen(base, h)
 
@@ -145,8 +145,8 @@ func TestAPITorrentsServesOverlaidAdded(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(resp.Data.Torrents) != 1 || resp.Data.Torrents[0].Added != firstSeen {
-		t.Fatalf("GET /api/torrents added = %+v, want first_seen %d (the SSE stream's value), not metainfo %d",
-			resp.Data.Torrents, firstSeen, metainfo)
+		t.Fatalf("GET /api/torrents added = %+v, want first_seen %d (the SSE stream's value), not the later first start %d",
+			resp.Data.Torrents, firstSeen, started)
 	}
 }
 
@@ -181,6 +181,20 @@ func TestMockModeHealthzAndTorrents(t *testing.T) {
 		handler.ServeHTTP(rr, httptest.NewRequest("GET", path, nil))
 		if rr.Code != http.StatusOK {
 			t.Fatalf("GET %s = %d in mock mode, want 200", path, rr.Code)
+		}
+	}
+}
+
+func TestEarliestAdded(t *testing.T) {
+	for _, c := range []struct{ started, firstSeen, want int64 }{
+		{0, 0, 0},
+		{0, 1700000000, 1700000000},          // added stopped: only history knows it
+		{1600000000, 0, 1600000000},          // no history record yet
+		{1600000000, 1700000000, 1600000000}, // predates the history DB
+		{1700000500, 1700000000, 1700000000}, // started after it was first seen
+	} {
+		if got := earliestAdded(c.started, c.firstSeen); got != c.want {
+			t.Errorf("earliestAdded(%d, %d) = %d, want %d", c.started, c.firstSeen, got, c.want)
 		}
 	}
 }

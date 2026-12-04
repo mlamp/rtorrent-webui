@@ -34,7 +34,7 @@ var torrentFields = []string{
 	"d.peers_not_connected=", // 16
 	"d.peers_complete=",      // 17
 	"d.left_bytes=",          // 18
-	"d.creation_date=",       // 19
+	"d.timestamp.started=",   // 19 (first start; set once by rtorrent's event.download.resumed set_if_z, 0 = never started)
 	"d.size_chunks=",         // 20
 	"d.completed_chunks=",    // 21
 	"d.chunk_size=",          // 22
@@ -321,7 +321,7 @@ func decodeTorrents(raw json.RawMessage) ([]model.Torrent, error) {
 			Directory:       asStr(r[14]),
 			PeersConnected:  asIntRaw(r[15]),
 			SeedsConnected:  asIntRaw(r[17]),
-			Added:           asIntRaw(r[19]),
+			Added:           asIntRaw(r[19]), // first start; the history first-seen overlay fills a 0
 			Message:         asStr(r[12]),
 			SizeChunks:      asIntRaw(r[20]),
 			CompletedChunks: asIntRaw(r[21]),

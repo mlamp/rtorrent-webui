@@ -15,7 +15,7 @@
   import { drawerSidebar } from '$lib/stores/media.svelte'
   import { focusTrap } from '$lib/focusTrap'
   import { connectSSE } from '$lib/api/sse'
-  import { api, bulk } from '$lib/api/client'
+  import { quietApi, bulk } from '$lib/api/client'
   import { short, trackerHost } from '$lib/format'
   import SpeedGraph from './components/SpeedGraph.svelte'
   import TorrentTable from './components/table/TorrentTable.svelte'
@@ -51,16 +51,27 @@
   }
 
   // act on the current selection, or — when nothing is selected — the cursor row,
-  // but only while that row is on screen (a filter may have hidden it)
-  const cursorRow = (): string | null =>
-    view.mode === 'list' && view.cursor && visible.some((t) => t.hash === view.cursor) ? view.cursor : null
+  // but only while that row is on screen. A row a filter hid gets nothing; a row
+  // scrolled out of view is scrolled back instead, so a shortcut never acts on a
+  // torrent you can't see (press again to act).
+  const cursorRow = (): string | null => {
+    if (view.mode !== 'list' || !view.cursor) return null
+    const i = visible.findIndex((t) => t.hash === view.cursor)
+    if (i < 0) return null
+    const [first, last] = view.onScreen
+    if (i < first || i > last) {
+      view.revealSeq++
+      return null
+    }
+    return view.cursor
+  }
   const targets = (): string[] => {
     if (selection.size) return selection.list()
     const c = cursorRow()
     return c ? [c] : []
   }
-  const startSel = () => bulk(targets(), api.start, 'Started')
-  const stopSel = () => bulk(targets(), api.stop, 'Stopped')
+  const startSel = () => bulk(targets(), quietApi.start, 'Started', 'start')
+  const stopSel = () => bulk(targets(), quietApi.stop, 'Stopped', 'stop')
   // Remove routes through the shared confirm dialog (warns + optional on-disk
   // delete); selection is cleared only once the removal is confirmed and runs.
   const openRemove = () => {
@@ -178,9 +189,16 @@
     }
     return { seeding, downloading }
   })
-  // what an empty list means: still connecting, filtered out, or truly none
+  // what an empty list means: filtered out, rtorrent down before any data came
+  // in, still connecting, or truly none
   const emptyText = $derived(
-    all.length > 0 ? '// no torrents match the filters' : globals.connection === 'live' ? '// no torrents' : '// connecting…',
+    all.length > 0
+      ? '// no torrents match the filters'
+      : globals.rtHealth === 'down'
+        ? '// rtorrent is unreachable · waiting for the first snapshot'
+        : globals.connection === 'live'
+          ? '// no torrents'
+          : '// connecting…',
   )
 
   const labels = $derived.by(() => {
@@ -256,6 +274,29 @@
             : 'connecting',
   )
 
+  // Banner over the list while what it shows may be out of date. It waits a few
+  // seconds before showing, so a reconnect blip or a tab coming back to the
+  // foreground (health restarts as unknown) never flashes it.
+  const bannerNow = $derived(
+    conn === 'reconnecting'
+      ? 'lost the connection to TorUI · reconnecting'
+      : conn !== 'idle' && health === 'down'
+        ? 'rtorrent is not responding'
+        : conn === 'live' && health === 'stale'
+          ? 'no update from rtorrent for a while'
+          : null,
+  )
+  let banner = $state<string | null>(null)
+  $effect(() => {
+    const next = bannerNow
+    if (next === null) {
+      banner = null
+      return
+    }
+    const id = setTimeout(() => (banner = next), 3000)
+    return () => clearTimeout(id)
+  })
+
   // ── global keyboard ─────────────────────────────────────────────────────────
   function selectAllVisible() {
     const allSel = visible.length > 0 && visible.every((t) => selection.has(t.hash))
@@ -307,7 +348,7 @@
     const idx = rows.findIndex((r) => r.hash === view.cursor)
     const move = (i: number) => {
       const c = Math.max(0, Math.min(rows.length - 1, i))
-      if (rows[c]) view.cursor = rows[c].hash
+      if (rows[c]) view.moveCursor(rows[c].hash)
     }
     switch (e.key) {
       case '/':
@@ -361,20 +402,6 @@
         break
     }
   }
-
-  // keep the keyboard cursor scrolled into view (manual scrollTop, never scrollIntoView)
-  $effect(() => {
-    const h = view.cursor
-    if (!h) return
-    const cont = document.querySelector('[data-list]') as HTMLElement | null
-    if (!cont) return
-    const el = cont.querySelector(`[data-torrent="${CSS.escape(h)}"]`) as HTMLElement | null
-    if (!el) return
-    const er = el.getBoundingClientRect()
-    const cr = cont.getBoundingClientRect()
-    if (er.top < cr.top + 4) cont.scrollTop += er.top - cr.top - 10
-    else if (er.bottom > cr.bottom - 4) cont.scrollTop += er.bottom - cr.bottom + 10
-  })
 
   const modalTorrent = $derived(detail.activeHash ? torrents.map.get(detail.activeHash) : undefined)
   const hintVisible = $derived(!addOpen && !throttleOpen && !helpOpen && !detail.activeHash && !removeDialog.open)
@@ -487,7 +514,7 @@
               class="min-w-[40px] flex-1 border-0 bg-transparent text-[13px] text-foreground outline-none"
               style="caret-color:var(--primary)"
               spellcheck="false"
-              aria-label="filter torrents by name or hash"
+              aria-label="filter torrents by name, hash or tracker message"
             />
             {#if view.search}
               <span class="whitespace-nowrap text-[11.5px] text-dim">{visible.length} match{visible.length === 1 ? '' : 'es'}</span>
@@ -510,13 +537,19 @@
         </div>
       </header>
 
+      {#if banner}
+        <div class="conn-banner" role="status">
+          <span aria-hidden="true">!</span> {banner}{#if all.length}<span class="text-dim"> · the list shows the last known state</span>{/if}
+        </div>
+      {/if}
+
       {#if selection.size > 0 && view.mode !== 'insight'}
         <div class="bulkbar">
           <span class="bulk-count"><b>{selection.size}</b> selected{#if hiddenSelected}<span class="bulk-hidden"> · {hiddenSelected} hidden by filters</span>{/if}</span>
           <button type="button" class="bulk-clear" onclick={() => selection.clear()}>✕ clear</button>
           <div class="bulk-actions">
-            <button class="bbtn" onclick={startSel}>▶ RESUME</button>
-            <button class="bbtn" onclick={stopSel}>⏸ PAUSE</button>
+            <button class="bbtn" onclick={startSel}>▶ START</button>
+            <button class="bbtn" onclick={stopSel}>■ STOP</button>
             <button class="bbtn danger" onclick={openRemove}>✕ REMOVE</button>
           </div>
         </div>

@@ -2,6 +2,8 @@ import { SvelteSet } from 'svelte/reactivity'
 
 class Selection {
   hashes = new SvelteSet<string>()
+  /** the last row toggled one at a time: where a shift-click range starts. */
+  anchor: string | null = null
 
   has(h: string) {
     return this.hashes.has(h)
@@ -9,6 +11,7 @@ class Selection {
   toggle(h: string) {
     if (this.hashes.has(h)) this.hashes.delete(h)
     else this.hashes.add(h)
+    this.anchor = h
   }
   set(h: string, on: boolean) {
     if (on) this.hashes.add(h)

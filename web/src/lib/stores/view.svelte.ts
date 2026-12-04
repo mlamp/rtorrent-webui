@@ -1,6 +1,7 @@
 import type { Status } from '$lib/types/torrent'
 import { trackerHost } from '$lib/format'
 import { isTrackerError } from '$lib/trackers'
+import { searchMatches } from '$lib/search'
 import type { TorrentRow } from './torrents.svelte'
 
 export type StatusFilter = 'all' | 'active' | 'downloading' | 'seeding' | 'hashing' | 'stopped' | 'error' | 'trackerError'
@@ -53,6 +54,16 @@ class ViewState {
   mode = $state<ViewMode>(oneOf(saved.mode, MODES, 'list'))
   /** keyboard-navigation cursor (a torrent hash), independent of selection. */
   cursor = $state<string | null>(null)
+  /** indexes [first, last] of the list rows on screen, kept by TorrentTable. */
+  onScreen = $state<[number, number]>([0, -1])
+  /** bumped to ask TorrentTable to scroll the cursor row into view. */
+  revealSeq = $state(0)
+
+  /** Move the cursor to a row and scroll it into view. */
+  moveCursor(hash: string) {
+    this.cursor = hash
+    this.revealSeq++
+  }
 
   toggleSort(key: ColumnKey) {
     if (this.sortKey === key) this.sortDir = this.sortDir === 1 ? -1 : 1
@@ -110,12 +121,7 @@ export function matches(t: TorrentRow, v: ViewState): boolean {
   if (!matchesStatus(t, v.status)) return false
   if (v.label !== null && t.label !== v.label) return false
   if (v.tracker !== null && trackerHost(t.tracker) !== v.tracker) return false
-  if (v.search) {
-    const q = v.search.toLowerCase()
-    // match on name OR infohash, so a pasted/typed hash finds its torrent
-    if (!t.name.toLowerCase().includes(q) && !t.hash.toLowerCase().includes(q)) return false
-  }
-  return true
+  return searchMatches(t, v.search.toLowerCase())
 }
 
 /**
@@ -129,11 +135,7 @@ export function matchesExcept(t: TorrentRow, v: ViewState, except: 'status' | 'l
   if (except !== 'status' && !matchesStatus(t, v.status)) return false
   if (except !== 'label' && v.label !== null && t.label !== v.label) return false
   if (except !== 'tracker' && v.tracker !== null && trackerHost(t.tracker) !== v.tracker) return false
-  if (v.search) {
-    const q = v.search.toLowerCase()
-    if (!t.name.toLowerCase().includes(q) && !t.hash.toLowerCase().includes(q)) return false
-  }
-  return true
+  return searchMatches(t, v.search.toLowerCase())
 }
 
 export function compare(a: TorrentRow, b: TorrentRow, key: ColumnKey, dir: 1 | -1): number {

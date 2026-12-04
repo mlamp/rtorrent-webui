@@ -14,7 +14,13 @@
 
   // layout: wide (all columns), mid (no eta/added), compact (two lines per row:
   // name / progress · rate · size) — chosen by TorrentTable from its own width
-  let { t, cols, layout = 'wide', height = 46 }: { t: TorrentRow; cols: string; layout?: RowLayout; height?: number } = $props()
+  let {
+    t,
+    cols,
+    layout = 'wide',
+    height = 46,
+    onCheck,
+  }: { t: TorrentRow; cols: string; layout?: RowLayout; height?: number; onCheck: (hash: string, shift: boolean) => void } = $props()
   const compact = $derived(layout === 'compact')
 
   const SEG = 26
@@ -88,7 +94,10 @@
   class:cursor
   class:sweep={t.sweeping}
   style="grid-template-columns:{cols}; height:{height}px; gap:{compact ? 10 : 13}px; --seg-c:{waiting ? `color-mix(in srgb, ${SEGVAR[t.status]} 45%, transparent)` : SEGVAR[t.status]}"
-  onclick={() => detail.open(t.hash)}
+  onclick={() => {
+    view.cursor = t.hash // the keyboard cursor follows the pointer
+    detail.open(t.hash)
+  }}
   role="button"
   tabindex="-1"
   onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && detail.open(t.hash)}
@@ -97,15 +106,16 @@
 
   <div
     class="selcell"
+    onmousedown={(e) => e.shiftKey && e.preventDefault()}
     onclick={(e) => {
       e.stopPropagation()
-      selection.toggle(t.hash)
+      onCheck(t.hash, e.shiftKey)
     }}
     onkeydown={(e) => {
       if (e.key !== ' ' && e.key !== 'Enter') return
       e.preventDefault()
       e.stopPropagation()
-      selection.toggle(t.hash)
+      onCheck(t.hash, e.shiftKey)
     }}
     role="checkbox"
     aria-checked={selected}

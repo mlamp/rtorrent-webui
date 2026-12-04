@@ -1,18 +1,20 @@
 import { toast } from 'svelte-sonner'
 import { removeURL, summarizeRemoval, type RemoveOutcome } from '$lib/removeDialog.logic'
+import { failureSummary } from '$lib/bulkSummary'
 
-async function req(method: string, url: string, opts: RequestInit = {}): Promise<any> {
+// quiet: throw without a toast; bulk actions report their failures in one line
+async function req(method: string, url: string, opts: RequestInit = {}, quiet = false): Promise<any> {
   let res: Response
   try {
     res = await fetch(url, { method, ...opts })
   } catch {
-    toast.error('Network error')
-    throw new Error('network')
+    if (!quiet) toast.error('Network error')
+    throw new Error('Network error')
   }
   const j = await res.json().catch(() => ({}))
   if (!res.ok || j?.ok === false) {
     const msg = j?.error?.message || res.statusText || 'Request failed'
-    toast.error(msg)
+    if (!quiet) toast.error(msg)
     throw new Error(msg)
   }
   return j?.data
@@ -93,25 +95,42 @@ export const api = {
     req('PUT', `/api/torrents/${h}/trackers/${index}/enabled`, jsonBody({ enabled })),
 }
 
-/** Run an action across many hashes, surfacing one toast on success. */
-export async function bulk(hashes: string[], fn: (h: string) => Promise<unknown>, verb: string) {
+/** Torrent actions that throw without a toast, for bulk use. */
+export const quietApi = {
+  start: (h: string) => req('POST', `/api/torrents/${h}/start`, {}, true),
+  stop: (h: string) => req('POST', `/api/torrents/${h}/stop`, {}, true),
+  remove: (h: string, data = false): Promise<{ erased: boolean; dataDeleted: boolean }> =>
+    req('DELETE', removeURL(h, data), {}, true),
+}
+
+const reasonsOf = (results: PromiseSettledResult<unknown>[]): string[] =>
+  results.flatMap((r) => (r.status === 'rejected' ? [r.reason instanceof Error ? r.reason.message : String(r.reason)] : []))
+
+/**
+ * Run an action across many hashes: one success toast for the ones that
+ * worked and one error toast summing up the ones that failed. fn must not
+ * toast on its own (use quietApi).
+ */
+export async function bulk(hashes: string[], fn: (h: string) => Promise<unknown>, done: string, verb: string) {
   if (hashes.length === 0) return
   const results = await Promise.allSettled(hashes.map(fn))
   const ok = results.filter((r) => r.status === 'fulfilled').length
-  if (ok > 0) toast.success(`${verb} ${ok} torrent${ok > 1 ? 's' : ''}`)
+  if (ok > 0) toast.success(`${done} ${ok} torrent${ok > 1 ? 's' : ''}`)
+  const failed = failureSummary(verb, reasonsOf(results))
+  if (failed) toast.error(failed)
 }
 
 /**
  * Remove many torrents (optionally deleting their data), surfacing one truthful
  * toast built from each hash's SERVER-reported {erased, dataDeleted} — so the
- * summary never claims a deletion that did not happen. Per-hash failures already
- * raised their own error toast via req(); they are excluded from the count.
+ * summary never claims a deletion that did not happen. Per-hash failures are
+ * excluded from the count and summed up in one error toast.
  * Returns how many torrents were actually erased so the caller can gate its
  * success-only side effects (a total failure returns 0).
  */
 export async function bulkRemove(hashes: string[], data: boolean): Promise<number> {
   if (hashes.length === 0) return 0
-  const settled = await Promise.allSettled(hashes.map((h) => api.remove(h, data)))
+  const settled = await Promise.allSettled(hashes.map((h) => quietApi.remove(h, data)))
   const outcomes: RemoveOutcome[] = settled.map((r) =>
     r.status === 'fulfilled'
       ? { status: 'fulfilled', erased: r.value?.erased ?? false, dataDeleted: r.value?.dataDeleted ?? false }
@@ -125,5 +144,7 @@ export async function bulkRemove(hashes: string[], data: boolean): Promise<numbe
     if (erased > 0) toast.success(msg)
     else toast(msg)
   }
+  const failed = failureSummary('remove', reasonsOf(settled))
+  if (failed) toast.error(failed)
   return erased
 }
