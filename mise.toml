@@ -1,8 +1,8 @@
 # Pinned toolchain for rtorrent-webui — dev == CI == Docker.
 # Bump a single line here to upgrade everywhere.
 [tools]
-go = "1.26.4"
-node = "24"        # current Active LTS (Node 26 is current/pre-LTS until Oct 2026)
+go = "1.27.4"
+node = "26"        # current Active LTS
 pnpm = "11"
 
 [env]

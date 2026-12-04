@@ -5,8 +5,8 @@
 #    NOTE: DB-IP purges old monthly files, so rebuilding an *older* image tag can
 #    404 once its DBIP_DATE rolls off. For a reproducible old-tag rebuild, pass a
 #    still-available DBIP_DATE, or vendor the .mmdb and COPY it instead of curling.
-FROM --platform=$BUILDPLATFORM alpine:3.24 AS geoip
-ARG DBIP_DATE=2026-06
+FROM --platform=$BUILDPLATFORM alpine:3.25 AS geoip
+ARG DBIP_DATE=2026-12
 RUN apk add --no-cache curl \
  && curl -fSL "https://download.db-ip.com/free/dbip-country-lite-${DBIP_DATE}.mmdb.gz" -o /tmp/db.gz \
  && gunzip /tmp/db.gz \
@@ -24,7 +24,7 @@ RUN pnpm run build   # -> /app/web/dist
 RUN cp "$(readlink -f node_modules/@fontsource/jetbrains-mono/LICENSE)" /OFL-1.1.txt
 
 # 2) Build the Go binary with the SPA embedded (native host, cross-compiled)
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 ARG TARGETOS TARGETARCH
 ARG VERSION=dev
 WORKDIR /src
@@ -37,7 +37,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     -o /out/rtorrent-webui ./cmd/rtorrent-webui
 
 # 3) Minimal runtime
-FROM gcr.io/distroless/static-debian12:nonroot
+FROM gcr.io/distroless/static-debian13:nonroot
 LABEL org.opencontainers.image.source="https://github.com/mlamp/rtorrent-webui" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/rtorrent-webui /usr/local/bin/rtorrent-webui
