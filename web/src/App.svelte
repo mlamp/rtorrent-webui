@@ -274,28 +274,34 @@
             : 'connecting',
   )
 
-  // Banner over the list while what it shows may be out of date. It waits a few
-  // seconds before showing, so a reconnect blip or a tab coming back to the
-  // foreground (health restarts as unknown) never flashes it.
-  const bannerNow = $derived(
-    conn === 'reconnecting'
-      ? 'lost the connection to TorUI · reconnecting'
-      : conn !== 'idle' && health === 'down'
-        ? 'rtorrent is not responding'
-        : conn === 'live' && health === 'stale'
-          ? 'no update from rtorrent for a while'
-          : null,
-  )
-  let banner = $state<string | null>(null)
+  // Banner over the list while what it shows may be out of date: no stream,
+  // rtorrent down, or no fresh data. It shows once that has lasted 3 s without
+  // a healthy moment in between, so a reconnect blip or a tab coming back to
+  // the foreground never flashes it, and a stream that keeps opening and
+  // closing without data still gets it.
+  // healthy needs data: the stream reads 'live' as soon as it opens, before a
+  // snapshot (health 'unknown'), and a stream that opens and dies keeps doing that
+  const healthy = $derived(conn === 'idle' || (conn === 'live' && health === 'up'))
+  let bannerOn = $state(false)
   $effect(() => {
-    const next = bannerNow
-    if (next === null) {
-      banner = null
+    if (healthy) {
+      bannerOn = false
       return
     }
-    const id = setTimeout(() => (banner = next), 3000)
+    const id = setTimeout(() => (bannerOn = true), 3000)
     return () => clearTimeout(id)
   })
+  const banner = $derived(
+    !bannerOn
+      ? null
+      : health === 'down'
+        ? 'rtorrent is not responding'
+        : conn !== 'live'
+          ? 'no connection to TorUI · reconnecting'
+          : health === 'unknown'
+            ? 'waiting for data from TorUI'
+            : 'no update from rtorrent for a while',
+  )
 
   // ── global keyboard ─────────────────────────────────────────────────────────
   function selectAllVisible() {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import { detail, type DetailTab } from '$lib/stores/detail.svelte'
   import { removeDialog } from '$lib/stores/removeDialog.svelte'
   import type { TorrentRow } from '$lib/stores/torrents.svelte'
@@ -20,9 +21,13 @@
   // why the torrent is broken, up front (the detail otherwise keeps it in TRACKERS)
   const alert = $derived(detailAlert(t))
   let tabsEl = $state<HTMLElement>()
-  function showTrackers() {
+  async function showTrackers() {
     detail.setTab('trackers')
-    // on a phone the tabs sit below the fold of the scrolling dialog
+    await tick()
+    // the jump button goes away with the switch: hand focus to the selected tab
+    // (inside the dialog's focus trap), and on a phone bring the tabs into view
+    const on = tabsEl?.querySelector<HTMLElement>('.rd-tab.on')
+    on?.focus({ preventScroll: true })
     tabsEl?.scrollIntoView({ block: 'nearest' })
   }
 

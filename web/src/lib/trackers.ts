@@ -61,6 +61,9 @@ export function trackerBadge(t: RowTrackerFields): TrackerBadge | null {
 // joins both families of a dual-stack host with "  |  ".
 const FAMILY = /^v[46] : /
 const FAMILY_SEP = /\s+\|\s+/
+// what the tracker itself answered, as opposed to a transport failure
+// ("Timeout was reached", "Could not connect to server")
+const REJECTION = ['Failure reason "', 'tracker message: ', 'Tracker warning: ']
 
 function unwrapReason(msg: string): string {
   const m = /^Failure reason "(.*)"$/s.exec(msg)
@@ -82,7 +85,7 @@ export function shortReason(msg: string): string {
   const parts = msg.split(FAMILY_SEP)
   if (parts.length > 1 && parts.every((p) => FAMILY.test(p))) {
     const segs = [...new Set(parts.map((p) => p.replace(FAMILY, '')))]
-    const rejection = segs.find((s) => s.startsWith('Failure reason "'))
+    const rejection = segs.find((s) => REJECTION.some((p) => s.startsWith(p)))
     return rejection ? unwrapReason(rejection) : segs.map(unwrapReason).join(' | ')
   }
   return unwrapReason(msg.replace(FAMILY, ''))
@@ -109,7 +112,14 @@ export type DetailAlert = { kind: 'error' | 'warning'; label: string; reason: st
  */
 export function detailAlert(t: RowTrackerFields & { status: string }): DetailAlert | null {
   if (t.status === 'error') {
-    const reason = t.trackerHealth === 'error' && t.trackerMessage ? shortReason(t.trackerMessage) : messageReason(t.message)
+    // a non-tracker d.message (storage error, failed hash check) is what put the
+    // torrent in error, even when its trackers fail too
+    const reason =
+      t.message && !isTrackerMessage(t.message)
+        ? t.message
+        : t.trackerHealth === 'error' && t.trackerMessage
+          ? shortReason(t.trackerMessage)
+          : messageReason(t.message)
     return { kind: 'error', label: 'error', reason: reason || 'unknown error' }
   }
   if (t.trackerHealth === 'error') {

@@ -91,6 +91,7 @@ ok('plain text kept', shortReason('Could not connect to server') === 'Could not 
 ok('two different failures keep both, without prefixes', shortReason('v4 : Timeout  |  v6 : Refused') === 'Timeout | Refused')
 ok('dual-stack rejection wins over the other family', shortReason('v6 : Could not connect to server  |  v4 : Failure reason "Unregistered torrent"') === 'Unregistered torrent')
 ok('rejection wins whichever family carries it', shortReason('v4 : Failure reason "banned client"  |  v6 : Timeout was reached') === 'banned client')
+ok('a tracker message wins over a transport failure', shortReason('v6 : Could not connect to server  |  v4 : tracker message: banned passkey') === 'banned passkey')
 ok('identical halves collapse', shortReason('v6 : Timeout was reached  |  v4 : Timeout was reached') === 'Timeout was reached')
 ok('single family prefix dropped', shortReason('v4 : Timeout was reached') === 'Timeout was reached')
 ok('a pipe that is not a family join is kept', shortReason('a  |  b') === 'a  |  b')
@@ -135,6 +136,10 @@ const da = (o: Partial<RowLike> & { status?: string }) => detailAlert({ ...row(o
 {
   const a = da({ status: 'error', message: 'Storage error: disk full' })
   ok('non-tracker error keeps its text', a?.reason === 'Storage error: disk full', JSON.stringify(a))
+}
+{
+  const a = da({ status: 'error', trackerHealth: 'error', trackersTotal: 1, trackersFailing: 1, trackerMessage: 'Timeout was reached', message: 'Storage error: [disk full]' })
+  ok('a storage error wins over failing trackers', a?.reason === 'Storage error: [disk full]', JSON.stringify(a))
 }
 ok('error with no text still alerts', da({ status: 'error' })?.reason === 'unknown error')
 {

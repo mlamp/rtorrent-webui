@@ -5,6 +5,9 @@ import { test, expect, type Page } from '@playwright/test'
 // the dual-stack message "v6 : Could not connect to server  |  v4 : Failure
 // reason "Unregistered torrent"". Hashes are %040X of index+1.
 
+// every case leans on the mock fixture
+test.skip(!!process.env.E2E_LIVE, 'needs the -mock fixture')
+
 const hashOf = (i: number) => (i + 1).toString(16).toUpperCase().padStart(40, '0')
 const row = (page: Page, i: number) => page.locator(`[data-torrent="${hashOf(i)}"]`)
 
@@ -133,4 +136,15 @@ test('rtorrent down: banner over the list, and an empty list says why', async ({
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
   await expect(page.getByText('rtorrent is unreachable · waiting for the first snapshot')).toBeVisible()
+  // the stream keeps closing and reopening without data: the banner still comes
+  await expect(page.locator('.conn-banner')).toBeVisible({ timeout: 8000 })
+})
+
+test('an errored torrent alert: keyboard jump keeps focus in the dialog', async ({ page }) => {
+  await open(page)
+  await page.locator('.searchbar input').fill(hashOf(22))
+  await row(page, 22).click()
+  await page.locator('.rd-alert-go').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.rd-tab.on')).toBeFocused()
 })
