@@ -13,6 +13,7 @@
   import { removeDialog } from '$lib/stores/removeDialog.svelte'
   import { config } from '$lib/stores/config.svelte'
   import { drawerSidebar } from '$lib/stores/media.svelte'
+  import { focusTrap } from '$lib/focusTrap'
   import { connectSSE } from '$lib/api/sse'
   import { api, bulk } from '$lib/api/client'
   import { short, trackerHost } from '$lib/format'
@@ -37,6 +38,8 @@
     if (!drawerSidebar.current) filtersOpen = false
   })
   const activeFilters = $derived((view.status !== 'all' ? 1 : 0) + (view.label !== null ? 1 : 0) + (view.tracker !== null ? 1 : 0))
+  // the open drawer is modal: focus moves in, Tab stays in, focus returns on close
+  const drawerTrap = (node: HTMLElement) => focusTrap(node).destroy
   function resetFilters() {
     view.status = 'all'
     view.label = null
@@ -124,8 +127,11 @@
   })
 
   const all = $derived([...torrents.map.values()])
+  // filtered (for counts) and sorted (for the list) separately, so the footer's
+  // "N shown" never pays for a sort, e.g. in INSIGHT where no list renders
+  const filtered = $derived(all.filter((t) => matches(t, view)))
   const visible = $derived.by(() => {
-    const arr = all.filter((t) => matches(t, view))
+    const arr = filtered.slice()
     arr.sort((a, b) => compare(a, b, view.sortKey, view.sortDir))
     return arr
   })
@@ -265,8 +271,11 @@
     const tag = ((e.target as HTMLElement)?.tagName || '').toUpperCase()
     const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 
+    const dialogOpen = removeDialog.open || helpOpen || addOpen || throttleOpen || !!detail.activeHash
     if (e.key === 'Escape') {
-      if (typing) return (e.target as HTMLElement).blur()
+      // in a dialog, Escape closes it (focus returns to its opener); blurring the
+      // field instead would drop focus to <body>, outside the dialog's Tab trap
+      if (typing && !dialogOpen) return (e.target as HTMLElement).blur()
       // remove dialog is top-most once open — one Escape closes only it
       if (removeDialog.open) return removeDialog.cancel()
       if (helpOpen) return (helpOpen = false)
@@ -282,14 +291,15 @@
     // only with nothing interactive focused do they drive the list cursor
     if ((e.key === 'Enter' || e.key === ' ') && (e.target as HTMLElement)?.closest?.('button, a, [role="button"], [role="checkbox"], summary'))
       return
+    // when the detail modal is open, swallow nav and help (Escape handled above);
+    // the filters drawer is modal on its own
+    if (detail.activeHash || filtersOpen) return
     if (e.key === '?') {
       e.preventDefault()
       helpOpen = !helpOpen
       return
     }
     if (helpOpen) return
-    // when the detail modal is open, swallow nav (Escape handled above)
-    if (detail.activeHash) return
     // row navigation and row actions only exist in the list
     if (view.mode !== 'list' && e.key !== 'a' && e.key !== 'v') return
 
@@ -380,7 +390,7 @@
       {#if filtersOpen}
         <div class="drawer-bd" onclick={() => (filtersOpen = false)} role="presentation"></div>
       {/if}
-      <aside class="sidebar hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] lg:flex" class:drawer={filtersOpen} aria-label="filters">
+      <aside {@attach filtersOpen ? drawerTrap : null} class="sidebar hidden w-[300px] shrink-0 flex-col gap-5 overflow-y-auto border-r border-line px-4 pb-[18px] lg:flex" class:drawer={filtersOpen} aria-label="filters">
         <!-- brand sits in a 54px-tall slot matching the header height, so it doesn't
              shift vertically when switching list ↔ insight (where it lives in the
              header). -mx-4 lets the divider span the full sidebar width. -->
@@ -503,7 +513,7 @@
       {#if selection.size > 0 && view.mode !== 'insight'}
         <div class="bulkbar">
           <span class="bulk-count"><b>{selection.size}</b> selected{#if hiddenSelected}<span class="bulk-hidden"> · {hiddenSelected} hidden by filters</span>{/if}</span>
-          <span class="bulk-clear" onclick={() => selection.clear()} role="button" tabindex="0" onkeydown={(e) => e.key === 'Enter' && selection.clear()}>✕ clear</span>
+          <button type="button" class="bulk-clear" onclick={() => selection.clear()}>✕ clear</button>
           <div class="bulk-actions">
             <button class="bbtn" onclick={startSel}>▶ RESUME</button>
             <button class="bbtn" onclick={stopSel}>⏸ PAUSE</button>
@@ -528,7 +538,7 @@
   <footer class="flex h-7 shrink-0 items-center justify-between gap-3 border-t border-line px-4 text-[11px] text-dim">
     <span class="flex min-w-0 items-center gap-2 truncate">
       <span class="inline-block size-1.5 rounded-full {connDot}" style="box-shadow:0 0 6px currentColor"></span>
-      {connLabel} · {globals.torrentCount} torrents{#if visible.length !== all.length}&nbsp;({visible.length} shown){/if} · {totals.seeding} seeding · {totals.downloading} downloading
+      {connLabel} · {globals.torrentCount} torrents{#if filtered.length !== all.length}&nbsp;({filtered.length} shown){/if} · {totals.seeding} seeding · {totals.downloading} downloading
     </span>
     <span class="shrink-0 max-md:hidden">{rtVersion}</span>
   </footer>

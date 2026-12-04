@@ -25,7 +25,7 @@
   })
 
   // whole, non-negative KiB/s; a cleared field (null) or a fraction can't apply
-  const valid = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0
+  const valid = (v: unknown) => typeof v === 'number' && v >= 0 && Number.isSafeInteger(v * 1024)
   const canApply = $derived(valid(down) && valid(up) && !busy)
 
   async function apply() {

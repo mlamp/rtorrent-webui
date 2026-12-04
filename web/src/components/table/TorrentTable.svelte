@@ -81,7 +81,7 @@
     {#if compact}
       <!-- phone: the sortable columns as one row of sort keys over the two-line cell -->
       <div class="flex min-w-0 items-center gap-3 overflow-x-auto">
-        {#each headers.filter((h) => h.key !== 'ratio' && h.key !== 'eta' && h.key !== 'added') as h (h.key)}
+        {#each headers.filter((h) => h.key === view.sortKey || (h.key !== 'ratio' && h.key !== 'eta' && h.key !== 'added')) as h (h.key)}
           <button
             class="sortable flex shrink-0 items-center gap-[5px] {view.sortKey === h.key ? 'act text-acc' : 'hover:text-dim2'}"
             onclick={() => view.toggleSort(h.key)}
