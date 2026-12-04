@@ -14,6 +14,28 @@ const (
 	StatusError       Status = "error"
 )
 
+// TrackerHealth summarises a torrent's per-tracker announce state from
+// rtorrent's t.error_message / t.warning_message (rtorrent >= 0.16.29). Only
+// enabled, non-DHT trackers count. It is a separate axis from Status: Status
+// stays driven by d.message, so a torrent can seed fine with a "partial" set.
+type TrackerHealth string
+
+const (
+	// TrackerHealthUnknown: the daemon has no per-tracker messages, or the
+	// torrent has no enabled tracker to judge.
+	TrackerHealthUnknown TrackerHealth = ""
+	// TrackerHealthOK: no tracker reports an issue (which includes trackers
+	// that have not announced yet).
+	TrackerHealthOK TrackerHealth = "ok"
+	// TrackerHealthWarning: no tracker errors, at least one returned a warning.
+	TrackerHealthWarning TrackerHealth = "warning"
+	// TrackerHealthPartial: some, but not all, trackers report an error.
+	TrackerHealthPartial TrackerHealth = "partial"
+	// TrackerHealthError: every tracker reports an error (unregistered torrent,
+	// banned passkey, all trackers unreachable).
+	TrackerHealthError TrackerHealth = "error"
+)
+
 // Torrent is the per-row snapshot the table renders. done% and ETA are computed
 // client-side, so they are intentionally absent here.
 type Torrent struct {
@@ -46,6 +68,14 @@ type Torrent struct {
 	SizeChunks      int64 `json:"sizeChunks"`
 	CompletedChunks int64 `json:"completedChunks"`
 	ChunkSize       int64 `json:"chunkSize"`
+	// Per-tracker announce health (see TrackerHealth). TrackerMessage is the
+	// first error (error/partial) or warning, with libtorrent's single
+	// address-family prefix ("v4 : ") removed. The counts cover enabled,
+	// non-DHT trackers; all four stay zero-valued on daemons without the fields.
+	TrackerHealth   TrackerHealth `json:"trackerHealth"`
+	TrackerMessage  string        `json:"trackerMessage"`
+	TrackersFailing int64         `json:"trackersFailing"`
+	TrackersTotal   int64         `json:"trackersTotal"`
 }
 
 // DiffFrom returns a map of only the fields that differ from prev (plus hash),
@@ -113,6 +143,18 @@ func (t Torrent) DiffFrom(prev Torrent) map[string]any {
 	if t.ChunkSize != prev.ChunkSize {
 		m["chunkSize"] = t.ChunkSize
 	}
+	if t.TrackerHealth != prev.TrackerHealth {
+		m["trackerHealth"] = t.TrackerHealth
+	}
+	if t.TrackerMessage != prev.TrackerMessage {
+		m["trackerMessage"] = t.TrackerMessage
+	}
+	if t.TrackersFailing != prev.TrackersFailing {
+		m["trackersFailing"] = t.TrackersFailing
+	}
+	if t.TrackersTotal != prev.TrackersTotal {
+		m["trackersTotal"] = t.TrackersTotal
+	}
 	if len(m) == 0 {
 		return nil
 	}
@@ -130,4 +172,9 @@ type Globals struct {
 	UpLimit      int64 `json:"upLimit"`
 	TorrentCount int   `json:"torrentCount"`
 	ActiveCount  int   `json:"activeCount"`
+	// TrackerMessages reports whether this tick's rows carry per-tracker
+	// messages: true when decoded, false once the daemon is known to lack
+	// t.error_message (rtorrent < 0.16.29), absent while that is still unknown.
+	// It rides every delta, so a daemon upgraded in place flips it live.
+	TrackerMessages *bool `json:"trackerMessages,omitempty"`
 }

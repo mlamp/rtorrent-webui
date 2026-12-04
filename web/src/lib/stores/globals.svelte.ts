@@ -23,6 +23,8 @@ class GlobalsState {
   activeCount = $state(0)
   connection = $state<Connection>('connecting')
   rtHealth = $state<RtHealth>('unknown')
+  // per-tracker messages: true / false (daemon lacks them) / null (not known yet)
+  trackerMessages = $state<boolean | null>(null)
 
   // increments once per poll snapshot/delta. Components that keep their OWN
   // rolling per-torrent buffers (grid cards, the open detail graph) depend on
@@ -44,6 +46,7 @@ class GlobalsState {
     this.upLimit = g.upLimit
     this.torrentCount = g.torrentCount
     this.activeCount = g.activeCount
+    this.trackerMessages = g.trackerMessages ?? null
     const t = Math.floor(Date.now() / 1000)
     this.speed = [...this.speed, { t, down: g.downRate, up: g.upRate }].filter((p) => p.t >= t - SPEED_WINDOW_S)
     this.tick++

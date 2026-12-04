@@ -42,4 +42,8 @@ export interface TrackerInfo {
   failed: number
   failedAt: number // unix; 0 = never failed
   successAt: number // unix; 0 = never succeeded
+  // The tracker's own last error / warning (rtorrent >= 0.16.29). Absent when the
+  // daemon can't report it; '' when there is nothing to report.
+  errorMessage?: string
+  warningMessage?: string
 }

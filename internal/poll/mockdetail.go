@@ -114,25 +114,107 @@ func (m *MockDetail) Peers(_ context.Context, hash string) ([]model.Peer, error)
 }
 
 func (m *MockDetail) Trackers(_ context.Context, hash string) ([]model.Tracker, error) {
-	i := idxOf(hash)
-	urls := []string{
-		"https://bgp.technology/announce", "https://empirehost.me/announce",
-		"udp://tracker.opentrackr.org:1337/announce", "https://hd-space.pw/announce",
+	return mockTrackers(idxOf(hash), time.Now().Unix()), nil
+}
+
+// Mock tracker scenarios, by torrent index (first match wins). They cover every
+// TrackerHealth state so -mock exercises the list badges, the TRACKER ERR
+// filter and the detail tab; MockSource derives its row fields from the same
+// table so a row always agrees with its detail.
+const (
+	mockTrkOK           = iota
+	mockTrkUnregistered // the only tracker rejects the torrent (status error)
+	mockTrkAllDead      // every tracker unreachable; transfer status unaffected
+	mockTrkWarning      // tracker answers with a warning message
+	mockTrkDeadBackup   // one dead backup next to a working tracker
+)
+
+func mockTrackerScenario(i int) int {
+	switch {
+	case i%17 == 5:
+		return mockTrkUnregistered
+	case i%23 == 9:
+		return mockTrkAllDead
+	case i%11 == 7:
+		return mockTrkWarning
+	case i%3 == 1:
+		return mockTrkDeadBackup
+	default:
+		return mockTrkOK
 	}
-	now := time.Now().Unix()
-	out := []model.Tracker{{
-		Index: 0, URL: urls[i%len(urls)], Enabled: true, Type: 1,
+}
+
+var mockTrackerURLs = []string{
+	"https://bgp.technology/announce", "https://empirehost.me/announce",
+	"udp://tracker.opentrackr.org:1337/announce", "https://hd-space.pw/announce",
+}
+
+func mockTrackers(i int, now int64) []model.Tracker {
+	str := func(s string) *string { return &s }
+	primary := model.Tracker{
+		Index: 0, URL: mockTrackerURLs[i%len(mockTrackerURLs)], Enabled: true, Type: 1,
 		LatestEvent: "completed", Success: int64(3 + i%20), SuccessAt: now - 600,
-	}}
-	// every third torrent carries a dead backup tracker (mirrors the real-world
-	// "Tracker: [Could not resolve hostname]" case the failing-state UI exists for)
-	if i%3 == 1 {
-		out = append(out, model.Tracker{
-			Index: 1, URL: "https://dead.invalid/announce", Enabled: true, Type: 1,
-			Failed: int64(4 + i%9), FailedAt: now - 120,
-		})
+		ErrorMessage: str(""), WarningMessage: str(""),
 	}
-	return out, nil
+	dead := func(idx int, url, msg string) model.Tracker {
+		return model.Tracker{
+			Index: idx, URL: url, Enabled: true, Type: 1,
+			Failed: int64(4 + i%9), FailedAt: now - 120,
+			ErrorMessage: str(msg), WarningMessage: str(""),
+		}
+	}
+	switch mockTrackerScenario(i) {
+	case mockTrkUnregistered:
+		primary.Success, primary.SuccessAt = 0, 0
+		primary.Failed, primary.FailedAt = int64(12+i%7), now-90
+		primary.LatestEvent = "started"
+		primary.ErrorMessage = str(`Failure reason "Unregistered torrent"`)
+		return []model.Tracker{primary}
+	case mockTrkAllDead:
+		return []model.Tracker{
+			dead(0, primary.URL, "Could not connect to server"),
+			dead(1, "udp://backup.invalid:6969/announce", "Timeout was reached"),
+		}
+	case mockTrkWarning:
+		primary.WarningMessage = str("Your client version is outdated, please upgrade")
+		return []model.Tracker{primary}
+	case mockTrkDeadBackup:
+		// mirrors the real-world dead backup tracker the failing-state UI exists for
+		return []model.Tracker{primary, dead(1, "https://dead.invalid/announce", "Could not resolve hostname")}
+	}
+	return []model.Tracker{primary}
+}
+
+// mockRowTrackerState is what the real poll path would derive for row i: the
+// d.message libtorrent leaves and the TrackerHealth summary.
+func mockRowTrackerState(i int) (message string, health model.TrackerHealth, healthMsg string, failing, total int64) {
+	trs := mockTrackers(i, 0)
+	total = int64(len(trs))
+	var firstErr, firstWarn string
+	for _, tr := range trs {
+		if *tr.ErrorMessage != "" {
+			failing++
+			if firstErr == "" {
+				firstErr = *tr.ErrorMessage
+			}
+		} else if *tr.WarningMessage != "" && firstWarn == "" {
+			firstWarn = *tr.WarningMessage
+		}
+	}
+	switch {
+	case failing == total:
+		health, healthMsg = model.TrackerHealthError, firstErr
+	case failing > 0:
+		health, healthMsg = model.TrackerHealthPartial, firstErr
+	case firstWarn != "":
+		health, healthMsg = model.TrackerHealthWarning, firstWarn
+	default:
+		health = model.TrackerHealthOK
+	}
+	if firstErr != "" {
+		message = "Tracker: [" + firstErr + "]"
+	}
+	return
 }
 
 func (m *MockDetail) SetFilePriority(_ context.Context, _ string, _, _ int) error        { return nil }

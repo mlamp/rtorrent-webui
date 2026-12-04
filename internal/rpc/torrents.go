@@ -44,14 +44,69 @@ var torrentFields = []string{
 
 // Poll fetches the full torrent list for a view plus global stats in ONE batched
 // SCGI round-trip. view defaults to "main".
+//
+// On daemons with per-tracker messages (rtorrent >= 0.16.29) the same
+// d.multicall2 also carries a nested t.multicall column, so tracker health
+// costs no extra round trip. Whether the daemon has them is probed with
+// system.listMethods riding along in the plain batch; the answer is used from
+// the next tick on, so a probe never delays or fails the list.
 func (c *Client) Poll(ctx context.Context, view string) ([]model.Torrent, model.Globals, error) {
 	if view == "" {
 		view = "main"
 	}
-	mcParams := make([]any, 0, len(torrentFields)+2)
+	now := c.clock()
+	withFields, probe, gen := c.trackerMsgs.plan(now)
+	column := withFields && c.trackerCol.due(now)
+	torrents, g, err := c.poll(ctx, view, column, probe, gen)
+	if err != nil && column && isMissingTrackerMsgCmd(err) {
+		// The daemon was swapped for one without the fields while we weren't
+		// looking: note it once and serve the plain list in this same tick.
+		c.announceCap(c.trackerMsgs.downgrade(gen, c.clock()))
+		withFields, column = false, false
+		torrents, g, err = c.poll(ctx, view, false, false, 0)
+	}
+	if err != nil {
+		if !callerGone(ctx, err) {
+			c.trackerCol.reset()
+		}
+		return nil, model.Globals{}, err
+	}
+	if withFields && !column && !c.trackerMsgs.current(gen) {
+		// This very batch saw another daemon version: the carried summaries
+		// describe the previous daemon.
+		withFields = false
+	}
+	switch {
+	case column:
+		c.trackerCol.store(torrents)
+	case withFields:
+		c.trackerCol.fill(torrents)
+	default:
+		c.trackerCol.reset() // unsupported/unknown: never carry stale health over a gap
+	}
+	g.TrackerMessages = c.trackerMsgs.report(withFields)
+	c.enrichTrackers(ctx, torrents)
+	return torrents, g, nil
+}
+
+// pollError carries the d.multicall2 item's own RPC error so Poll can tell a
+// missing-command downgrade from any other failure.
+type pollError struct {
+	method string
+	err    error
+}
+
+func (e *pollError) Error() string { return fmt.Sprintf("%s: %v", e.method, e.err) }
+func (e *pollError) Unwrap() error { return e.err }
+
+func (c *Client) poll(ctx context.Context, view string, withFields, probe bool, gen uint64) ([]model.Torrent, model.Globals, error) {
+	mcParams := make([]any, 0, len(torrentFields)+3)
 	mcParams = append(mcParams, "", view)
 	for _, f := range torrentFields {
 		mcParams = append(mcParams, f)
+	}
+	if withFields {
+		mcParams = append(mcParams, trackerColumn)
 	}
 	// NB: the global DL/UL *rates* are summed from the per-torrent d.down.rate /
 	// d.up.rate below, NOT taken from throttle.global_*.rate. The global throttle
@@ -67,15 +122,31 @@ func (c *Client) Poll(ctx context.Context, view string) ([]model.Torrent, model.
 		{Method: "throttle.global_down.max_rate", Params: []any{""}},
 		{Method: "throttle.global_up.max_rate", Params: []any{""}},
 	}
+	nItems := len(items)
+	// Optional items (their failure never fails the poll): the daemon version, so
+	// an in-place upgrade/downgrade re-probes the capability, then the probe.
+	items = append(items, BatchItem{Method: "system.client_version", Params: []any{""}})
+	if probe {
+		items = append(items, BatchItem{Method: "system.listMethods", Params: []any{""}})
+	}
 	results, errs, err := c.Batch(ctx, items)
 	if err != nil {
+		if probe {
+			c.trackerMsgs.probeAbort()
+		}
+		c.trackerMsgs.transportFailed(ctx, err)
 		return nil, model.Globals{}, err
+	}
+	c.trackerMsgs.observeVersion(results[nItems], errs[nItems])
+	if probe {
+		// A failed probe item backs off and leaves the list usable.
+		c.announceCap(c.trackerMsgs.probeDone(gen, results[nItems+1], errs[nItems+1], c.clock()))
 	}
 	// A per-item failure leaves its results slot nil, which asInt would silently
 	// coerce to 0 — fabricated totals/limits. Surface every item's error instead.
-	for i, e := range errs {
+	for i, e := range errs[:nItems] {
 		if e != nil {
-			return nil, model.Globals{}, fmt.Errorf("%s: %w", items[i].Method, e)
+			return nil, model.Globals{}, &pollError{method: items[i].Method, err: e}
 		}
 	}
 
@@ -99,7 +170,6 @@ func (c *Client) Poll(ctx context.Context, view string) ([]model.Torrent, model.
 			g.ActiveCount++
 		}
 	}
-	c.enrichTrackers(ctx, torrents)
 	return torrents, g, nil
 }
 
@@ -259,6 +329,9 @@ func decodeTorrents(raw json.RawMessage) ([]model.Torrent, error) {
 			DownTotal:       asIntRaw(r[23]),
 		}
 		t.PeersTotal = t.PeersConnected + asIntRaw(r[16])
+		if len(r) > len(torrentFields) { // nested tracker column (only requested when supported)
+			t.TrackerHealth, t.TrackerMessage, t.TrackersFailing, t.TrackersTotal = summarizeTrackers(r[len(torrentFields)])
+		}
 		t.SeedsTotal = t.SeedsConnected
 		t.Status = deriveStatus(asIntRaw(r[8]), asIntRaw(r[9]), asIntRaw(r[10]), asIntRaw(r[11]), asIntRaw(r[24]), left, t.Message)
 		out = append(out, t)
@@ -308,24 +381,34 @@ func deriveStatus(state, isActive, isOpen, isHashChecking, hashing, left int64, 
 // A tracker REJECTION is different: an authoritative answer (unregistered
 // torrent, banned passkey), typically from a single-tracker private torrent
 // where nothing ever clears it — it stays an error so the ERROR filter still
-// finds dead torrents. libtorrent surfaces rejections in two shapes: an HTTP
+// finds dead torrents. libtorrent surfaces rejections in three shapes: an HTTP
 // announce response whose body carries a "failure reason" key becomes
-// `Tracker: [Failure reason "..."]` (tracker_http.cc), and a UDP tracker's
-// BEP-15 error packet becomes `Tracker: [tracker message: ...]`
-// (tracker_udp.cc; other libtorrent revisions spell it
-// `received error message: ...`).
+// `Tracker: [Failure reason "..."]` (tracker_http.cc), an HTTP "warning
+// message" naming an unregistered torrent is turned into the failure
+// `Tracker: [Tracker warning: ...]`, and a UDP tracker's BEP-15 error packet
+// becomes `Tracker: [tracker message: ...]` (tracker_udp.cc; other libtorrent
+// revisions spell it `received error message: ...`).
 func isTrackerWarning(message string) bool {
 	const wrap = "Tracker: ["
-	if !strings.HasPrefix(message, wrap) {
+	inner, ok := strings.CutPrefix(message, wrap)
+	if !ok {
 		return false
 	}
-	for _, rejection := range []string{
-		`Failure reason`,          // HTTP "failure reason" body
-		`tracker message:`,        // UDP error packet (libtorrent 0.16)
-		`received error message:`, // UDP error packet (other libtorrent revisions)
-	} {
-		if strings.HasPrefix(message[len(wrap):], rejection) {
-			return false
+	inner = strings.TrimSuffix(inner, "]")
+	// rtorrent >= 0.16.29 prefixes each message with its address family and
+	// joins both families with "  |  " ("v4 : X  |  v6 : Y"); a rejection on
+	// either family is a rejection.
+	for _, seg := range strings.Split(inner, "  |  ") {
+		seg = strings.TrimPrefix(strings.TrimPrefix(seg, "v4 : "), "v6 : ")
+		for _, rejection := range []string{
+			`Failure reason`,          // HTTP "failure reason" body
+			`tracker message:`,        // UDP error packet (libtorrent 0.16)
+			`received error message:`, // UDP error packet (other libtorrent revisions)
+			`Tracker warning:`,        // libtorrent's unregistered/not-registered warning, converted to a failure
+		} {
+			if strings.HasPrefix(seg, rejection) {
+				return false
+			}
 		}
 	}
 	return true

@@ -41,12 +41,16 @@ func MockSource(n int) Source {
 			ChunkSize:      chunk,
 			SizeChunks:     (size + chunk - 1) / chunk,
 		}
-		// mirror MockDetail: every third torrent has a dead backup tracker, whose
-		// announce failures land in d.message as a warning (not an error status)
-		if i%3 == 1 {
-			tor[i].Message = "Tracker: [Could not resolve hostname]"
+		// mirror MockDetail's tracker scenarios: per-tracker health, plus the
+		// d.message libtorrent leaves (a dead backup reads as a warning; an
+		// unregistered torrent is a rejection and errors the row)
+		t := &tor[i]
+		t.Message, t.TrackerHealth, t.TrackerMessage, t.TrackersFailing, t.TrackersTotal = mockRowTrackerState(i)
+		if mockTrackerScenario(i) == mockTrkUnregistered {
+			t.Status = model.StatusError
 		}
 	}
+	trackerMsgs := true
 	tick := 0
 	var dlTotal, ulTotal int64
 	// seed plausible historical totals so the Σ line looks lived-in
@@ -65,7 +69,9 @@ func MockSource(n int) Source {
 		g.TorrentCount = n
 		for i := range tor {
 			t := &tor[i]
-			if (i+tick)%3 == 0 { // ~1/3 of rows change this tick
+			if t.Status == model.StatusError { // rejected by its tracker: no transfer
+				t.DownRate, t.UpRate = 0, 0
+			} else if (i+tick)%3 == 0 { // ~1/3 of rows change this tick
 				t.DownRate = int64(((i*131+tick*977)%8000)+1) << 10
 				t.UpRate = int64((i*57+tick*331)%2000) << 10
 				t.PeersConnected = int64((i + tick) % 40)
@@ -106,6 +112,7 @@ func MockSource(n int) Source {
 		ulTotal += g.UpRate
 		g.DownTotal = dlTotal
 		g.UpTotal = ulTotal
+		g.TrackerMessages = &trackerMsgs
 		out := make([]model.Torrent, len(tor))
 		copy(out, tor)
 		return out, g, nil

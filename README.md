@@ -22,6 +22,9 @@ Image: **`ghcr.io/mlamp/rtorrent-webui:latest`**
 - Live torrent table (virtualized; smooth at 1000+ torrents, ~1 update/sec)
 - Add (file / magnet / URL), start, stop, pause, remove, label, priority, global throttle
 - Detail panel: General, Files (per-file priority), Peers (GeoIP flags), Trackers, Speed
+- Tracker health (rtorrent ≥ 0.16.29): each tracker's own error / warning text, a list
+  marker for torrents whose trackers all fail (e.g. unregistered), and a TRACKER ERR filter.
+  Older daemons are detected once and keep the previous `d.message` behaviour.
 - Insight: traffic-history graph (persisted in SQLite), disk-space, tracker-search seam
 - Dark / light (Catppuccin), responsive, keyboard-friendly
 - Optional HTTP Basic auth (or trust a fronting reverse proxy); allowlisted `/api/rpc` passthrough

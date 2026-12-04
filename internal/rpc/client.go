@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/mlamp/rtorrent-webui/internal/scgi"
 )
@@ -25,12 +26,35 @@ type Client struct {
 
 	// batch defaults to c.Batch; a seam so enrichTrackers can be tested without SCGI.
 	batch func(context.Context, []BatchItem) ([]json.RawMessage, []error, error)
+
+	// trackerMsgs tracks whether the daemon has t.error_message/t.warning_message.
+	trackerMsgs trackerMsgCap
+	trackerCol  trackerColumnCache // last nested-column summaries (column is throttled)
+
+	logf func(format string, args ...any) // capability transitions only; never per tick
+	now  func() time.Time                 // seam for probe timing tests
 }
 
 func New(s *scgi.Client) *Client {
 	c := &Client{scgi: s, trackerCache: map[string]string{}}
 	c.batch = c.Batch
 	return c
+}
+
+// SetLogf installs the logger for rare state transitions (call before use).
+func (c *Client) SetLogf(f func(format string, args ...any)) { c.logf = f }
+
+func (c *Client) log(format string, args ...any) {
+	if c.logf != nil {
+		c.logf(format, args...)
+	}
+}
+
+func (c *Client) clock() time.Time {
+	if c.now != nil {
+		return c.now()
+	}
+	return time.Now()
 }
 
 type rpcRequest struct {

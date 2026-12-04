@@ -83,7 +83,7 @@ func TestDecodeTrackers(t *testing.T) {
 		rawRow("udp://b.example/x", 0, 1, 0, 0, "12", 1718000300, 0),       // event 0 → "" (UI fallback fires); failing
 		rawRow("short", 1), // dropped
 	}
-	got := decodeTrackers(rows)
+	got := decodeTrackers(rows, false)
 	if len(got) != 2 {
 		t.Fatalf("decoded %d trackers, want 2", len(got))
 	}

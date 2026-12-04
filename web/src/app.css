@@ -660,6 +660,10 @@ body {
   background: var(--status-error);
   box-shadow: 0 0 7px var(--status-error);
 }
+.rd-dot.warn {
+  background: var(--status-check);
+  box-shadow: 0 0 7px var(--status-check);
+}
 .rd-cc {
   display: flex;
   align-items: center;
@@ -1032,6 +1036,43 @@ body {
 .rd-trkname {
   color: var(--foreground);
   min-width: 130px;
+}
+/* the tracker's own error/warning text, under its row, aligned past the dot */
+.rd-trkmsg {
+  margin: -6px 0 4px;
+  padding: 0 8px 0 30px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.rd-trkmsg.err {
+  color: var(--status-error);
+}
+.rd-trkmsg.warn {
+  color: var(--status-check);
+}
+
+/* list-row tracker health marker */
+.trk-badge {
+  margin-left: 4px;
+  flex-shrink: 0;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  padding: 0 4px;
+  font-size: 10px;
+  line-height: 15px;
+  white-space: nowrap;
+}
+.trk-badge.error {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 12%, transparent);
+}
+.trk-badge.partial {
+  color: var(--dim);
+  border-color: color-mix(in srgb, var(--status-check) 45%, transparent);
+}
+.trk-badge.warning {
+  color: var(--status-check);
+  border-color: color-mix(in srgb, var(--status-check) 45%, transparent);
 }
 
 /* ---- INSIGHT view ---- */
