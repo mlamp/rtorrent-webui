@@ -18,14 +18,14 @@ REMOTE="${RTWEBUI_REMOTE:-origin}"
 
 # ── version ──────────────────────────────────────────────────────────────────
 git fetch --quiet --tags "${REMOTE}" main
-if [[ "${1:-}" =~ ^[0-9]{4}\.[0-9]{2}\.[0-9]+$ ]]; then
+if [[ "${1:-}" =~ ^[0-9]{4}\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]]; then
   VERSION="$1"
 elif [[ -n "${1:-}" ]]; then
-  echo "✗ ${1} is not YYYY.0M.MICRO" >&2; exit 1
+  echo "✗ ${1} is not YYYY.0M.MICRO (MICRO without leading zeros)" >&2; exit 1
 else
   YM=$(date +%Y.%m)
-  LAST=$(git tag --list "${YM}.*" | sed -E "s/^${YM}\\.//" | sort -n | tail -1)
-  VERSION="${YM}.$(( ${LAST:--1} + 1 ))"
+  LAST=$(git tag --list "${YM}.*" | sed -nE "s/^${YM}\\.([0-9]+)$/\\1/p" | sort -n | tail -1)
+  VERSION="${YM}.$(( ${LAST:+10#}${LAST:--1} + 1 ))"
 fi
 echo "▶ releasing rtorrent-webui ${VERSION}"
 
@@ -33,7 +33,7 @@ echo "▶ releasing rtorrent-webui ${VERSION}"
 git rev-parse -q --verify "refs/tags/${VERSION}" >/dev/null && { echo "✗ git tag ${VERSION} already exists" >&2; exit 1; }
 [[ -z "$(git status --porcelain)" ]] || { echo "✗ working tree dirty — commit first" >&2; exit 1; }
 # The Release workflow refuses a tag on a commit that is not on main.
-git merge-base --is-ancestor HEAD "${REMOTE}/main" \
+git merge-base --is-ancestor HEAD "refs/remotes/${REMOTE}/main" \
   || { echo "✗ HEAD is not on ${REMOTE}/main — merge first" >&2; exit 1; }
 
 # ── tag + push ───────────────────────────────────────────────────────────────

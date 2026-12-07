@@ -40,13 +40,19 @@ already exists in ghcr without one; cut a new tag instead.
 
 ## Verify a release
 
+Resolve the commit and check it is on `main` first, then verify the attestation for
+that exact digest, tag and commit:
+
 ```sh
-digest=$(docker buildx imagetools inspect ghcr.io/mlamp/rtorrent-webui:<version> --format '{{json .Manifest}}' | jq -r .digest)
+v=<version>
+git fetch --tags origin main
+commit=$(git rev-parse --verify "refs/tags/${v}^{commit}")
+git merge-base --is-ancestor "$commit" refs/remotes/origin/main && echo "on main"
+digest=$(docker buildx imagetools inspect "ghcr.io/mlamp/rtorrent-webui:${v}" --format '{{json .Manifest}}' | jq -r .digest)
 gh attestation verify "oci://ghcr.io/mlamp/rtorrent-webui@${digest}" \
   --repo mlamp/rtorrent-webui \
-  --cert-identity "https://github.com/mlamp/rtorrent-webui/.github/workflows/release.yml@refs/tags/<version>" \
-  --source-ref refs/tags/<version> \
-  --source-digest "$(git rev-parse '<version>^{commit}')" \
+  --cert-identity "https://github.com/mlamp/rtorrent-webui/.github/workflows/release.yml@refs/tags/${v}" \
+  --source-ref "refs/tags/${v}" --source-digest "$commit" --signer-digest "$commit" \
   --deny-self-hosted-runners
 ```
 
