@@ -1,49 +1,112 @@
 name: Release
 
-# CalVer tags (YYYY.0M.MICRO) trigger a multi-arch image build + push to ghcr.
+# A CalVer tag (YYYY.0M.MICRO) on a commit that is on main builds the multi-arch
+# image, pushes it to ghcr, and signs build provenance for the exact pushed digest.
 # The Dockerfile builds the SPA on BUILDPLATFORM and cross-compiles the static Go
-# binary, so no QEMU/emulation is needed for arm64. scripts/release.sh remains a
-# local fallback that does the same thing; this job no-ops if the tag's image
-# already exists (e.g. release.sh already pushed it).
+# binary, so no QEMU/emulation is needed for arm64.
+#
+# Images are published only from here. Deployments accept an image only if it has
+# a GitHub attestation from this workflow, for its tag and the commit that tag
+# points to (`gh attestation verify`, see RELEASING.md).
+#
+# Two jobs so the third-party build actions never hold the signing token:
+#   build   environment `release` (tag rules + required reviewer), packages: write
+#   attest  id-token + attestations, runs only actions/attest on the build's digest
 on:
   push:
-    tags: ['[0-9][0-9][0-9][0-9].[0-9][0-9].*']
+    tags: ['[0-9][0-9][0-9][0-9].[0-9][0-9].[0-9]*']
 
-permissions:
-  contents: read
-  packages: write
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/mlamp/rtorrent-webui
 
 jobs:
-  image:
+  build:
     runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      skip: ${{ steps.exists.outputs.skip }}
+      digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Skip if this image tag already exists
-        id: exists
+      - name: Check the tag is CalVer
         run: |
-          if docker buildx imagetools inspect "ghcr.io/mlamp/rtorrent-webui:${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "image ghcr.io/mlamp/rtorrent-webui:${GITHUB_REF_NAME} already published — skipping"
+          [[ "${GITHUB_REF_NAME}" =~ ^[0-9]{4}\.(0[1-9]|1[0-2])\.(0|[1-9][0-9]*)$ ]] \
+            || { echo "::error::tag ${GITHUB_REF_NAME} is not YYYY.0M.MICRO"; exit 1; }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the tagged commit is on main
+        run: |
+          git merge-base --is-ancestor "${GITHUB_SHA}" refs/remotes/origin/main \
+            || { echo "::error::${GITHUB_SHA} (tag ${GITHUB_REF_NAME}) is not on main"; exit 1; }
+
+      # A new tag is built only when ghcr answers 404 for exactly this tag's manifest;
+      # any other answer stops the release. A tag that is already in ghcr must carry
+      # this workflow's attestation for this tag and commit: then there is nothing to do.
+      - name: Refuse to overwrite a published tag
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="${IMAGE#ghcr.io/}"
+          token="$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -er .token)" \
+            || { echo "::error::cannot get a ghcr pull token"; exit 1; }
+          code="$(curl -sS -o /dev/null -D "${RUNNER_TEMP}/headers" -w '%{http_code}' --head \
+            -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json' \
+            "https://ghcr.io/v2/${repo}/manifests/${GITHUB_REF_NAME}")" || code=unreachable
+          if [[ "${code}" == 404 ]]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          [[ "${code}" == 200 ]] || { echo "::error::cannot tell whether ${IMAGE}:${GITHUB_REF_NAME} exists (HTTP ${code})"; exit 1; }
+          digest="$(tr -d '\r' < "${RUNNER_TEMP}/headers" | awk 'tolower($1) == "docker-content-digest:" {print $2}')"
+          [[ "${digest}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::cannot read the digest of ${IMAGE}:${GITHUB_REF_NAME}"; exit 1; }
+          if gh attestation verify "oci://${IMAGE}@${digest}" \
+              --repo "${GITHUB_REPOSITORY}" \
+              --cert-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+              --source-ref "${GITHUB_REF}" --source-digest "${GITHUB_SHA}" --signer-digest "${GITHUB_SHA}" \
+              --deny-self-hosted-runners >/dev/null; then
+            echo "${IMAGE}:${GITHUB_REF_NAME} (${digest}) is already published and attested; nothing to do"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           else
-            echo "skip=false" >> "$GITHUB_OUTPUT"
+            echo "::error::${IMAGE}:${GITHUB_REF_NAME} exists without a valid attestation from this workflow; cut a new tag"
+            exit 1
           fi
-      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         if: steps.exists.outputs.skip == 'false'
-      - uses: docker/login-action@v4
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: steps.exists.outputs.skip == 'false'
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - uses: docker/metadata-action@v6
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         id: meta
         if: steps.exists.outputs.skip == 'false'
         with:
-          images: ghcr.io/mlamp/rtorrent-webui
+          images: ${{ env.IMAGE }}
           tags: |
             type=raw,value=${{ github.ref_name }}
             type=raw,value=latest
-      - uses: docker/build-push-action@v7
+
+      # No GHA cache: a cache entry written by an untrusted main-branch CI job must
+      # not end up in a release image.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
         if: steps.exists.outputs.skip == 'false'
         with:
           context: .
@@ -55,5 +118,27 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           sbom: true
           provenance: mode=max
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+
+  attest:
+    needs: build
+    if: needs.build.outputs.skip == 'false'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check the digest
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          [[ "${DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::bad digest from build: ${DIGEST}"; exit 1; }
+
+      # The attestation lives in GitHub's attestations API (not pushed to ghcr), so
+      # this job needs no package access.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ needs.build.outputs.digest }}
+          push-to-registry: false
+          create-storage-record: false

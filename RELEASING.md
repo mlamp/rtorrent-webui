@@ -21,26 +21,42 @@ Dockerfile `VERSION` arg) and used for the image tag, so the **git tag, image ta
 mise run release          # or: scripts/release.sh
 ```
 
-This:
+The script:
 1. computes the next `YYYY.0M.MICRO` from existing git tags,
-2. refuses to run on a dirty tree or an existing tag,
-3. builds **multi-arch** (`linux/amd64,linux/arm64`) with the version baked in,
-4. pushes `ghcr.io/mlamp/rtorrent-webui:<version>` **and** `:latest`,
-5. creates the annotated git tag `<version>`.
+2. refuses to run on a dirty tree, an existing tag, or a commit that is not on `main`,
+3. creates the annotated git tag `<version>` and pushes it.
 
 Override the version explicitly if needed: `scripts/release.sh 2026.06.4`.
 
-If/when a git remote is configured, push the tag too: `git push origin <version>`.
+The tag starts the [Release workflow](.github/workflows/release.yml). After the
+`release` environment is approved, it:
+1. builds **multi-arch** (`linux/amd64,linux/arm64`) with the version baked in,
+2. pushes `ghcr.io/mlamp/rtorrent-webui:<version>` **and** `:latest`,
+3. signs a build provenance attestation for the pushed digest (separate job, `actions/attest`).
 
-## One-time host setup (multi-arch on an amd64 box)
+Images are published only by this workflow. Never push one by hand: deployments
+reject any image without the workflow's attestation. The workflow fails if the tag
+already exists in ghcr without one; cut a new tag instead.
+
+## Verify a release
+
+Run it as one block: it stops at the first failed step, so `gh` only runs for a
+commit on `main`.
 
 ```sh
-docker run --privileged --rm tonistiigi/binfmt --install arm64   # arm64 emulation
+( set -euo pipefail
+  v=<version>
+  git fetch --tags origin main
+  commit=$(git rev-parse --verify "refs/tags/${v}^{commit}")
+  git merge-base --is-ancestor "$commit" refs/remotes/origin/main
+  digest=$(docker buildx imagetools inspect "ghcr.io/mlamp/rtorrent-webui:${v}" --format '{{json .Manifest}}' | jq -er .digest)
+  gh attestation verify "oci://ghcr.io/mlamp/rtorrent-webui@${digest}" \
+    --repo mlamp/rtorrent-webui \
+    --cert-identity "https://github.com/mlamp/rtorrent-webui/.github/workflows/release.yml@refs/tags/${v}" \
+    --source-ref "refs/tags/${v}" --source-digest "$commit" --signer-digest "$commit" \
+    --deny-self-hosted-runners
+  echo "verified: ${v} ${digest} from ${commit} on main" )
 ```
-
-The script creates its own buildx builder (`rtwebui-release`, docker-container driver)
-on first run. Set `RTWEBUI_BUILDER` to reuse an existing one, or `RTWEBUI_PLATFORMS` to
-change targets (e.g. `linux/amd64` only).
 
 ## Check the current version
 
