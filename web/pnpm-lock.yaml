@@ -13,19 +13,19 @@ importers:
         version: 5.3.0
       '@lucide/svelte':
         specifier: ^1.87.0
-        version: 1.87.0(svelte@5.60.0)
+        version: 1.87.0(svelte@5.60.2)
       bits-ui:
         specifier: ^2.22.0
-        version: 2.22.0(@internationalized/date@3.12.2)(svelte@5.60.0)
+        version: 2.22.0(@internationalized/date@3.12.2)(svelte@5.60.2)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
       mode-watcher:
         specifier: ^1.1.0
-        version: 1.1.0(svelte@5.60.0)
+        version: 1.1.0(svelte@5.60.2)
       svelte-sonner:
         specifier: ^1.2.3
-        version: 1.2.3(svelte@5.60.0)
+        version: 1.2.3(svelte@5.60.2)
       tailwind-merge:
         specifier: ^3.7.3
         version: 3.7.3
@@ -38,7 +38,7 @@ importers:
         version: 1.65.2
       '@sveltejs/vite-plugin-svelte':
         specifier: ^7.3.3
-        version: 7.3.3(svelte@5.60.0)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
+        version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
@@ -49,11 +49,11 @@ importers:
         specifier: ^26.6.11
         version: 26.6.11
       svelte:
-        specifier: ^5.60.0
-        version: 5.60.0
+        specifier: ^5.60.2
+        version: 5.60.2
       svelte-check:
         specifier: ^4.7.9
-        version: 4.7.9(picomatch@4.0.7)(svelte@5.60.0)(typescript@6.0.3)
+        version: 4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
@@ -613,8 +613,8 @@ packages:
     peerDependencies:
       svelte: ^5.0.0
 
-  svelte@5.60.0:
-    resolution: {integrity: sha512-bDTfmx+ShVS/q+spRLZ5DEHGzdOivIMlWzapnDO/SonFmL5QhRPhs6E/RsnkIyjLYwFCctXlre0uFLFUQGoKmQ==}
+  svelte@5.60.2:
+    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
     engines: {node: '>=18'}
 
   tabbable@6.5.2:
@@ -741,9 +741,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lucide/svelte@1.87.0(svelte@5.60.0)':
+  '@lucide/svelte@1.87.0(svelte@5.60.2)':
     dependencies:
-      svelte: 5.60.0
+      svelte: 5.60.2
 
   '@oxc-project/types@0.160.0': {}
 
@@ -809,10 +809,10 @@ snapshots:
 
   '@sveltejs/load-config@0.2.3': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.0)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))':
     dependencies:
       obug: 3.0.0
-      svelte: 5.60.0
+      svelte: 5.60.2
       vite: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)
       vitefu: 1.1.4(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
 
@@ -902,15 +902,15 @@ snapshots:
 
   axobject-query@4.1.0: {}
 
-  bits-ui@2.22.0(@internationalized/date@3.12.2)(svelte@5.60.0):
+  bits-ui@2.22.0(@internationalized/date@3.12.2)(svelte@5.60.2):
     dependencies:
       '@floating-ui/core': 1.8.0
       '@floating-ui/dom': 1.8.0
       '@internationalized/date': 3.12.2
       esm-env: 1.2.2
-      runed: 0.35.1(svelte@5.60.0)
-      svelte: 5.60.0
-      svelte-toolbelt: 0.10.7(svelte@5.60.0)
+      runed: 0.35.1(svelte@5.60.2)
+      svelte: 5.60.2
+      svelte-toolbelt: 0.10.7(svelte@5.60.2)
       tabbable: 6.5.2
     transitivePeerDependencies:
       - '@sveltejs/kit'
@@ -1016,11 +1016,11 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  mode-watcher@1.1.0(svelte@5.60.0):
+  mode-watcher@1.1.0(svelte@5.60.2):
     dependencies:
-      runed: 0.25.0(svelte@5.60.0)
-      svelte: 5.60.0
-      svelte-toolbelt: 0.7.1(svelte@5.60.0)
+      runed: 0.25.0(svelte@5.60.2)
+      svelte: 5.60.2
+      svelte-toolbelt: 0.7.1(svelte@5.60.2)
 
   mri@1.2.0: {}
 
@@ -1071,22 +1071,22 @@ snapshots:
       '@rolldown/binding-win32-arm64-msvc': 1.3.4
       '@rolldown/binding-win32-x64-msvc': 1.3.4
 
-  runed@0.23.4(svelte@5.60.0):
+  runed@0.23.4(svelte@5.60.2):
     dependencies:
       esm-env: 1.2.2
-      svelte: 5.60.0
+      svelte: 5.60.2
 
-  runed@0.25.0(svelte@5.60.0):
+  runed@0.25.0(svelte@5.60.2):
     dependencies:
       esm-env: 1.2.2
-      svelte: 5.60.0
+      svelte: 5.60.2
 
-  runed@0.35.1(svelte@5.60.0):
+  runed@0.35.1(svelte@5.60.2):
     dependencies:
       dequal: 2.0.3
       esm-env: 1.2.2
       lz-string: 1.5.0
-      svelte: 5.60.0
+      svelte: 5.60.2
 
   sade@1.8.1:
     dependencies:
@@ -1098,7 +1098,7 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.7
 
-  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.60.0)(typescript@6.0.3):
+  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.3
@@ -1106,32 +1106,32 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.60.0
+      svelte: 5.60.2
       typescript: 6.0.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte-sonner@1.2.3(svelte@5.60.0):
+  svelte-sonner@1.2.3(svelte@5.60.2):
     dependencies:
-      svelte: 5.60.0
+      svelte: 5.60.2
 
-  svelte-toolbelt@0.10.7(svelte@5.60.0):
+  svelte-toolbelt@0.10.7(svelte@5.60.2):
     dependencies:
       clsx: 2.1.1
-      runed: 0.35.1(svelte@5.60.0)
+      runed: 0.35.1(svelte@5.60.2)
       style-to-object: 1.0.14
-      svelte: 5.60.0
+      svelte: 5.60.2
     transitivePeerDependencies:
       - '@sveltejs/kit'
 
-  svelte-toolbelt@0.7.1(svelte@5.60.0):
+  svelte-toolbelt@0.7.1(svelte@5.60.2):
     dependencies:
       clsx: 2.1.1
-      runed: 0.23.4(svelte@5.60.0)
+      runed: 0.23.4(svelte@5.60.2)
       style-to-object: 1.0.14
-      svelte: 5.60.0
+      svelte: 5.60.2
 
-  svelte@5.60.0:
+  svelte@5.60.2:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
