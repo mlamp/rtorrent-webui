@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
-    "@lucide/svelte": "^1.87.0",
+    "@lucide/svelte": "^1.88.0",
     "bits-ui": "^2.22.0",
     "clsx": "^2.1.1",
     "mode-watcher": "^1.1.0",
