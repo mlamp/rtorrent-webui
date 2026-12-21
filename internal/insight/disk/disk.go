@@ -20,8 +20,8 @@ func Usage(dirs []string) []Info {
 			continue
 		}
 		bs := uint64(st.Bsize)
-		total := st.Blocks * bs
-		free := st.Bavail * bs
+		total := uint64(st.Blocks) * bs
+		free := uint64(st.Bavail) * bs
 		out = append(out, Info{Path: d, Total: total, Free: free, Used: total - free})
 	}
 	return out
